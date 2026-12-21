@@ -33,11 +33,11 @@ uv run python scripts/analyze_audio.py "sources/<ファイル名>.mp3"
 ### 3. 音楽主導の譜面生成・定量監査・`.synth` ビルド
 
 ```powershell
-# 1) HPSS解析データから音楽連動・フルボディ運動譜面を生成
-uv run python scripts/generate_chart.py "analysis/<曲名>.analysis.json" --name "<曲名>" --artist "<アーティスト>" --audio "sources/<ファイル名>.mp3"
+# 1) HPSS＋16分サブビート解析から 4色16パターン譜面を生成
+uv run python scripts/generate_chart.py "analysis/<曲名>.analysis.json" --name "<曲名>" --artist "<アーティスト>" --audio "sources/<ファイル名>.mp3" --cover "covers/<カバー画像>"
 
-# 2) 音楽一致度・実質ストローク距離(cm)・脱交互打ち・安全性を厳格監査
-uv run python .agents/skills/dynamic-exercise-choreography/scripts/audit_choreography.py "charts/<アーティスト> - <曲名>.chart.json" --analysis "analysis/<曲名>.analysis.json"
+# 2) 実質難易度階段・4色バランス・9大パターン多様性・SMH物理安全を厳格監査
+uv run python scripts/audit_choreography.py "charts/<アーティスト> - <曲名>.chart.json" --analysis "analysis/<曲名>.analysis.json"
 
 # 3) 無音カット・Offset=0統一・7項目OGG実波形検証付きで .synth をビルド
 uv run python scripts/build_synth.py "charts/<アーティスト> - <曲名>.chart.json"

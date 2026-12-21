@@ -6,7 +6,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# 音源・生成物（大容量バイナリ）
+# 音源・権利物サムネイル・一時メタデータ・生成物
 sources/*.mp3
 sources/*.m4a
 sources/*.webm
@@ -14,6 +14,8 @@ sources/*.wav
 sources/*.flac
 sources/*.ogg
 sources/*.opus
+sources/*.meta.json
+covers/*
 *.synth
 *.zip
 
