@@ -169,6 +169,20 @@ def verify_synth_strict(
         last_note_s = note_heads[-1] if note_heads else -1.0
         first_note_diff = abs(first_note_s - first_sound_s) if (first_note_s >= 0 and first_sound_s >= 0) else -1.0
 
+        # 5b. 厳密な音楽グリッド(1/4拍=16分音符)一致チェック（浮動小数分割による音ズレを永久禁止）
+        off_grid_count = 0
+        if first_note_s >= 0:
+            for nt in note_heads:
+                rel_beat = (nt - first_note_s) / spb
+                # 1/4拍 (16分) グリッドとの誤差が 0.03拍以上あれば非音楽的ズレと判定
+                if abs(rel_beat * 4.0 - round(rel_beat * 4.0)) > 0.03:
+                    off_grid_count += 1
+            if off_grid_count > 0:
+                errors.append(
+                    f"[{diff_name}] 1/4拍(16分)グリッドから外れた非音楽的タイミングのノートが "
+                    f"{off_grid_count}/{len(note_heads)} 件あります（音ズレ原因）"
+                )
+
         # 6. 先頭ノートと実音開始の一致チェック
         if first_note_s >= 0 and first_sound_s >= 0 and first_note_diff > max_first_note_diff_sec:
             errors.append(
@@ -221,6 +235,7 @@ def verify_synth_strict(
             "first_note_sec": round(first_note_s, 3),
             "last_note_sec": round(last_note_s, 3),
             "first_note_vs_sound_diff_ms": round(first_note_diff * 1000.0, 1),
+            "off_16th_grid_notes": off_grid_count,
             "max_key_pos_diff_ms": round(max_key_pos_diff * 1000.0, 2),
             "max_wall_key_pos_diff_ms": round(max_wall_key_pos_diff * 1000.0, 2),
             "fast_moves": fast_moves,

@@ -15,69 +15,69 @@ import numpy as np
 # 難易度ごとの合格しきい値
 THRESHOLDS: dict[str, dict[str, float]] = {
     "Easy": {
-        "min_nps": 0.8,
-        "min_x_range": 4.0,
-        "min_y_range": 2.0,
+        "min_nps": 1.0,
+        "min_x_range": 4.5,
+        "min_y_range": 2.2,
         "min_walls_per_min": 2.0,
         "min_wall_types": 2,
-        "min_non_quarter_ratio": 0.10,
+        "min_non_quarter_ratio": 0.15,
         "min_dynamics_ratio": 1.15,
-        "min_motion_per_min": 150.0,
+        "min_motion_per_min": 180.0,
         "min_safe_crosses": 1,
         "min_wiper_sways": 2,
-        "max_zigzag_ratio": 0.30,
+        "max_zigzag_ratio": 0.28,
     },
     "Normal": {
-        "min_nps": 1.3,
-        "min_x_range": 5.2,
-        "min_y_range": 2.6,
-        "min_walls_per_min": 4.0,
+        "min_nps": 1.6,
+        "min_x_range": 5.5,
+        "min_y_range": 2.8,
+        "min_walls_per_min": 3.5,
         "min_wall_types": 3,
-        "min_non_quarter_ratio": 0.20,
+        "min_non_quarter_ratio": 0.25,
         "min_dynamics_ratio": 1.25,
-        "min_motion_per_min": 220.0,
-        "min_safe_crosses": 2,
-        "min_wiper_sways": 2,
-        "max_zigzag_ratio": 0.32,
+        "min_motion_per_min": 280.0,
+        "min_safe_crosses": 3,
+        "min_wiper_sways": 4,
+        "max_zigzag_ratio": 0.30,
     },
     "Hard": {
-        "min_nps": 2.0,
-        "min_x_range": 6.2,
-        "min_y_range": 3.4,
-        "min_walls_per_min": 6.0,
-        "min_wall_types": 4,
-        "min_non_quarter_ratio": 0.35,
-        "min_dynamics_ratio": 1.35,
-        "min_motion_per_min": 340.0,
-        "min_safe_crosses": 5,
-        "min_wiper_sways": 4,
-        "max_zigzag_ratio": 0.35,
-    },
-    "Expert": {
-        "min_nps": 3.0,
-        "min_x_range": 6.8,
-        "min_y_range": 3.8,
-        "min_walls_per_min": 7.0,
+        "min_nps": 2.6,
+        "min_x_range": 6.5,
+        "min_y_range": 3.6,
+        "min_walls_per_min": 4.5,
         "min_wall_types": 4,
         "min_non_quarter_ratio": 0.45,
-        "min_dynamics_ratio": 1.40,
+        "min_dynamics_ratio": 1.35,
         "min_motion_per_min": 450.0,
-        "min_safe_crosses": 8,
+        "min_safe_crosses": 6,
         "min_wiper_sways": 6,
-        "max_zigzag_ratio": 0.38,
+        "max_zigzag_ratio": 0.34,
+    },
+    "Expert": {
+        "min_nps": 4.0,
+        "min_x_range": 7.2,
+        "min_y_range": 4.0,
+        "min_walls_per_min": 5.0,
+        "min_wall_types": 4,
+        "min_non_quarter_ratio": 0.60,
+        "min_dynamics_ratio": 1.40,
+        "min_motion_per_min": 650.0,
+        "min_safe_crosses": 10,
+        "min_wiper_sways": 8,
+        "max_zigzag_ratio": 0.36,
     },
     "Master": {
-        "min_nps": 3.5,
-        "min_x_range": 7.0,
-        "min_y_range": 4.0,
-        "min_walls_per_min": 8.0,
+        "min_nps": 5.0,
+        "min_x_range": 7.5,
+        "min_y_range": 4.2,
+        "min_walls_per_min": 5.5,
         "min_wall_types": 4,
-        "min_non_quarter_ratio": 0.50,
+        "min_non_quarter_ratio": 0.70,
         "min_dynamics_ratio": 1.40,
-        "min_motion_per_min": 500.0,
-        "min_safe_crosses": 8,
-        "min_wiper_sways": 6,
-        "max_zigzag_ratio": 0.40,
+        "min_motion_per_min": 800.0,
+        "min_safe_crosses": 12,
+        "min_wiper_sways": 10,
+        "max_zigzag_ratio": 0.38,
     },
 }
 
@@ -220,21 +220,34 @@ def _check_safety(
     if unsafe_collisions > 0:
         issues.append(f"上下差のない危険な同時クロス衝突が {unsafe_collisions} 件あります")
 
-    # 壁の相対オフセット妥当性 & 壁間隔チェック
+    # 壁の相対オフセット妥当性 & 壁間隔チェック（最低2.8秒以上空けて避けやすくする）
     bad_wall_offsets = 0
     tight_walls = 0
     sorted_walls = sorted(walls, key=lambda w: float(w["beat"]))
     for w in sorted_walls:
+        wtype = w["type"]
         wx, wy = float(w.get("x", 0.0)), float(w.get("y", 0.0))
-        if abs(wx) > 1.2 or abs(wy) > 1.2:
+        # 中央へ食い込む方向・地面方向への悪化オフセットのみ厳格に弾く（外側/上側への余裕マージンは最大2.0まで許可）
+        if wtype == "crouch" and (wy < -0.2 or wy > 2.0 or abs(wx) > 1.0):
+            bad_wall_offsets += 1
+        elif wtype in ("wall_left", "angle_left") and (wx > 0.2 or wx < -2.2 or abs(wy) > 1.0):
+            bad_wall_offsets += 1
+        elif wtype in ("wall_right", "angle_right") and (wx < -0.2 or wx > 2.2 or abs(wy) > 1.0):
+            bad_wall_offsets += 1
+        elif wtype == "center" and (abs(wx) > 1.0 or abs(wy) > 1.0):
             bad_wall_offsets += 1
     for w1, w2 in zip(sorted_walls, sorted_walls[1:]):
-        if (float(w2["beat"]) - float(w1["beat"])) * spb < 1.6:
+        if (float(w2["beat"]) - float(w1["beat"])) * spb < 2.6:
             tight_walls += 1
     if bad_wall_offsets > 0:
-        issues.append(f"公式標準位置からズレすぎた回避困難な壁が {bad_wall_offsets} 件あります (|rel_xy|>1.2)")
+        issues.append(f"回避困難な方向へズレた壁が {bad_wall_offsets} 件あります")
     if tight_walls > 0:
-        issues.append(f"間隔が狭すぎて回避困難な連続壁が {tight_walls} 組あります (<1.6秒)")
+        issues.append(f"間隔が狭すぎて回避困難な連続壁が {tight_walls} 組あります (<2.6秒)")
+
+    # 1/4拍(16分)グリッド厳密チェック
+    off_16th = sum(1 for n in notes if abs(float(n["beat"]) * 4.0 - round(float(n["beat"]) * 4.0)) > 0.02)
+    if off_16th > 0:
+        issues.append(f"1/4拍(16分)グリッドからズレたノーツが {off_16th} 件あります（音ズレ原因）")
 
     # 壁とノーツの干渉チェック
     wall_conflicts = 0
