@@ -93,10 +93,14 @@ def _estimate_grid_bpm_and_offset(
             best_cnt = cnt
             best_ph = float(ph)
 
-    n0 = round((first_sound_sec - best_ph) / spb)
-    offset_sec = best_ph + n0 * spb
+    # 最初の有音(強オンセット)に最も近い半拍(spb/2)グリッド点へスナップし、無音区間への半拍早ズレを防ぐ
+    half_spb = spb / 2.0
+    first_strong = [float(t) for t in strong_tight if float(t) >= max(0.0, first_sound_sec - 0.08)]
+    anchor_sec = first_strong[0] if (first_strong and abs(first_strong[0] - first_sound_sec) <= spb) else first_sound_sec
+    k0 = round((anchor_sec - best_ph) / half_spb)
+    offset_sec = best_ph + k0 * half_spb
     while offset_sec < 0.0:
-        offset_sec += spb
+        offset_sec += half_spb
 
     return {
         "bpm": round(best_bpm, 3),
@@ -396,8 +400,10 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         e = rs["energy"]
         if idx == 0 and e < p75_e:
             role, intensity = "intro", "low"
-        elif idx >= len(raw_secs) - 2 and e < p30_e * 1.25:
+        elif idx >= len(raw_secs) - 2 and e < min(0.52, p30_e * 1.15):
             role, intensity = "outro", "low"
+        elif idx == len(raw_secs) - 1 and e < p75_e:
+            role, intensity = "outro", "mid"
         elif e >= p75_e:
             role, intensity = "chorus", "high"
         elif rs["kick"] < 0.30 and e < p75_e:

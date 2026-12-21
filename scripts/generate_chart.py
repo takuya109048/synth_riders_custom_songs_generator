@@ -169,12 +169,18 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
 
     bf_map: dict[int, dict[str, Any]] = {int(bf["beat"]): bf for bf in beat_features}
     max_beat = max(bf_map.keys())
-    end_beat = max(16, max_beat - 10)
+    # 終端 1.0s 以上（SMH END_PADDING）の安全余白を確保しつつ、爆音アウトロも最後まで弾き切る
+    end_pad_beats = max(4, int(math.ceil(2.4 / spb)))
+    end_beat = max(16, max_beat - end_pad_beats)
     sc = float(prof["reach_scale"])
 
     all_e = [float(bf["energy"]) for bf in beat_features if not bf.get("is_quiet")]
+    e_p20 = float(np.percentile(all_e, 20)) if all_e else 0.38
     e_p35 = float(np.percentile(all_e, 35)) if all_e else 0.48
+    e_p55 = float(np.percentile(all_e, 55)) if all_e else 0.58
     e_p70 = float(np.percentile(all_e, 70)) if all_e else 0.66
+    # 曲長スケール係数（270秒基準。短めの曲でも壁・フィルが緑/黄色/クロス枠を圧迫しないように調整）
+    song_dur_min = max(1.5, (end_beat * spb) / 60.0)
 
     rhythm_prof = analysis.get("rhythm_profile", {})
     use_32nd = bool(rhythm_prof.get("has_32nd_notes", False)) and lvl >= 3
@@ -340,11 +346,12 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
     wall_by_beat: dict[int, dict[str, Any]] = {int(round(w["beat"])): w for w in walls}
 
     # =========================================================================
-    # Phase 2: 真のドラムフィル＆サビ突入連打スポットの厳選（連打スパム完全防止！）
+    # Phase 2: 真のドラムフィル＆サビ突入連打スポットの厳選（曲長比例で連打偏重＆枠圧迫を防止！）
     # =========================================================================
     selected_fill_beats: set[int] = set()
-    target_fills = int(prof["target_fill_bursts"])
-    fill_min_gap = 12 if lvl <= 2 else (9 if lvl == 3 else 6)
+    len_scale = float(np.clip(song_dur_min / 4.2, 0.55, 1.15))
+    target_fills = max(4 if lvl == 1 else (6 if lvl == 2 else (9 if lvl == 3 else 11)), int(round(int(prof["target_fill_bursts"]) * len_scale)))
+    fill_min_gap = max(8 if lvl == 4 else 10, int(end_beat / max(1, target_fills + 4)))
 
     def try_add_fill(fb: int, sec_b1: int) -> bool:
         if fb < 16 or fb > min(end_beat - 6, sec_b1 - 2):
@@ -413,7 +420,9 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
         ]
         add_note("single", float(b0), ctrl[0][0], ctrl[0][1], ctrl[1:], musical_score=0.95)
         if dur_beats >= 4 and b0 >= 16:
-            if lvl == 2:
+            if lvl == 1:
+                add_note("single", b0 + 3.5, -s * 1.4 * sc, -2.1 * sc, musical_score=0.85)
+            elif lvl == 2:
                 add_note("single", b0 + 3.5, -s * 1.4 * sc, -2.1 * sc, musical_score=0.85)
             elif lvl == 3:
                 add_note("single", b0 + 2.5, -s * 2.6 * sc, 2.0 * sc, musical_score=0.85)
@@ -844,13 +853,13 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     add_note(hit_hand, cur_b + 0.0, hx, hy, musical_score=0.75)
                     hit_idx += 1
                     continue
-                max_h = 2 if lvl == 2 else (3 if (is_high_energy or lvl == 4) else 2)
+                max_h = 2 if lvl == 2 else (3 if is_high_energy else 2)
                 cand_slots = active_slots_in_beat(
                     cur_b,
-                    include_16th=(lvl >= 3 and (is_high_energy or lvl == 4) and step <= 0.5),
+                    include_16th=(lvl >= 3 and is_high_energy and step <= 0.5),
                     max_hits=max_h,
-                    main_thr=float(prof["sub_thresh_main"]) * (0.8 if is_high_energy else 1.05),
-                    sync_thr=float(prof["sub_thresh_sync16"]) * (0.9 if is_high_energy else 1.15),
+                    main_thr=float(prof["sub_thresh_main"]) * (0.8 if is_high_energy else 1.15),
+                    sync_thr=float(prof["sub_thresh_sync16"]) * (0.9 if is_high_energy else 1.25),
                 )
                 if not cand_slots:
                     cand_slots = [evs[0]] if db > 0 else [evs[2]]
@@ -888,6 +897,9 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
         add_note("left", b0 + 1.0, 2.25 * sc, ly_lo, musical_score=0.95)
         if lvl >= 2:
             add_note("right", b0 + 1.5, -2.65 * sc, ry_hi + (0.4 if right_over else -0.3), musical_score=0.85)
+            if lvl == 2:
+                add_note("left", b0 + 2.0, 2.55 * sc, ly_lo, musical_score=0.85)
+                add_note("right", b0 + 2.0, -1.7 * sc, ry_hi, musical_score=0.85)
             if lvl >= 3:
                 add_note("left", b0 + 1.75, 2.65 * sc, ly_lo + (-0.3 if right_over else 0.4), musical_score=0.85)
                 add_note("right", b0 + 2.0, -1.6 * sc, ry_hi - (0.35 if right_over else -0.35), musical_score=0.9)
@@ -900,9 +912,14 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
         if rel_b < b0 + dur_beats:
             add_note("right", rel_b, 4.5 * sc, 2.85 * sc, musical_score=1.0)
             add_note("left", rel_b, -4.5 * sc, 2.85 * sc, musical_score=1.0)
-            if lvl >= 3 and rel_b + 0.5 < b0 + dur_beats:
-                add_note("right", rel_b + 0.5, 2.4 * sc, -2.0 * sc, musical_score=0.85)
-                add_note("left", rel_b + 0.5, -2.4 * sc, -2.0 * sc, musical_score=0.85)
+            if lvl >= 2 and rel_b + 0.5 < b0 + dur_beats:
+                if lvl == 4:
+                    # Master: 大解放から逆X字クロスへ一瞬切り返す上級ムーブ！
+                    add_note("right", rel_b + 0.5, -2.05 * sc, -2.05 * sc if right_over else 0.35, musical_score=0.9)
+                    add_note("left", rel_b + 0.5, 2.05 * sc, 0.35 if right_over else -2.05 * sc, musical_score=0.9)
+                else:
+                    add_note("right", rel_b + 0.5, 2.4 * sc, -2.0 * sc, musical_score=0.85)
+                    add_note("left", rel_b + 0.5, -2.4 * sc, -2.0 * sc, musical_score=0.85)
             if lvl >= 3 and rel_b + 0.75 < b0 + dur_beats:
                 add_note("right", rel_b + 0.75, 4.4 * sc, 0.4 * sc, musical_score=0.85)
                 if lvl == 4:
@@ -949,46 +966,52 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                 xl = l_cx + rx_rad * math.cos(ang_l)
                 yl = l_cy + ry_rad * math.sin(ang_l)
                 is_strong = (se["sub"] == 0.0) or (se["snare"] >= 0.46) or (se["kick"] >= 0.52)
-                if lvl == 4 or (lvl == 3 and (is_strong or idx_s == 0)) or (lvl == 2 and se["sub"] == 0.0):
-                    add_note("right", bt, xr, yr, musical_score=max(0.55, se.get("_val", 0.6)))
-                    add_note("left", bt, xl, yl, musical_score=max(0.55, se.get("_val", 0.6)))
+                if lvl == 4 or (lvl == 3 and (is_strong or idx_s == 0)) or (lvl == 2 and (is_high_energy or se["sub"] == 0.0)):
+                    # Masterサビの2拍目/4拍目頭は安全X字クロス回転でダイナミックな見せ場を追加！
+                    if lvl == 4 and is_high_energy and db in (1, 3) and se["sub"] == 0.0:
+                        add_note("right", bt, -2.05 * sc, 0.35 if db == 1 else -2.05 * sc, musical_score=0.95)
+                        add_note("left", bt, 2.05 * sc, -2.05 * sc if db == 1 else 0.35, musical_score=0.95)
+                    else:
+                        add_note("right", bt, xr, yr, musical_score=max(0.55, se.get("_val", 0.6)))
+                        add_note("left", bt, xl, yl, musical_score=max(0.55, se.get("_val", 0.6)))
                 else:
                     if (db + idx_s) % 2 == 0:
                         add_note("right", bt, xr, yr, musical_score=max(0.5, se.get("_val", 0.5)))
                     else:
                         add_note("left", bt, xl, yl, musical_score=max(0.5, se.get("_val", 0.5)))
 
-    def place_sine_wave_wiper(b0: int, dur_beats: int = 4, start_right: bool = True, with_rail_half: bool = True) -> None:
-        """[P6] 正弦波パラレル・ワイパー"""
+    def place_sine_wave_wiper(b0: int, dur_beats: int = 4, start_right: bool = True, with_rail_half: bool = True, is_high_energy: bool = True) -> None:
+        """[P6] 正弦波パラレル・ワイパー（Aメロはすっきり、サビはフル振幅＆高密度！）"""
         sign = 1.0 if start_right else -1.0
+        amp = 1.0 if is_high_energy else 0.82
         for db in range(2):
             cur_b = b0 + db
-            if lvl == 1:
+            if lvl == 1 or (not is_high_energy and lvl == 2):
                 sub_list = [0.0] if db == 0 else [0.0, 0.5]
-            elif lvl == 2:
+            elif lvl == 2 or (not is_high_energy and lvl == 3):
                 sub_list = [0.0, 0.5]
             elif lvl == 3:
                 evs = active_slots_in_beat(cur_b, include_16th=True, max_hits=3)
                 sub_list = sorted(set([0.0, 0.5] + [e["sub"] for e in evs[:1]]))[:3]
-            if lvl == 4:
-                evs = active_slots_in_beat(cur_b, include_16th=True, max_hits=3)
-                sub_list = sorted(set([0.0, 0.5, 0.75 if db == 0 else 0.25] + [e["sub"] for e in evs]))[:3]
+            else:
+                evs = active_slots_in_beat(cur_b, include_16th=is_high_energy, max_hits=3 if is_high_energy else 2)
+                sub_list = sorted(set([0.0, 0.5] + ([0.75 if db == 0 else 0.25] if is_high_energy else []) + [e["sub"] for e in evs]))[:3]
             for sub in sub_list:
                 bt = cur_b + sub
                 u = (bt - b0) / 2.0
-                cx = sign * 2.8 * sc * math.cos(math.pi * u)
-                cy = (1.6 - 3.6 * math.sin(math.pi * u)) * sc
+                cx = sign * 2.8 * sc * amp * math.cos(math.pi * u)
+                cy = (1.6 - 3.6 * math.sin(math.pi * u)) * sc * amp
                 add_note("right", bt, cx + 1.3, cy, musical_score=max(0.6, event_score_at(bt)))
                 add_note("left", bt, cx - 1.3, cy, musical_score=max(0.6, event_score_at(bt)))
 
         if dur_beats >= 4:
-            if with_rail_half and lvl <= 3:
-                x0 = -sign * 2.8 * sc
-                x1 = sign * 2.8 * sc
-                r_pts = [[1.3, -2.0 * sc, b0 + 3.0], [x1 + 1.3, 1.6 * sc, b0 + 3.75]]
-                l_pts = [[-1.3, -2.0 * sc, b0 + 3.0], [x1 - 1.3, 1.6 * sc, b0 + 3.75]]
-                add_note("right", float(b0 + 2), x0 + 1.3, 1.6 * sc, r_pts, musical_score=0.9)
-                add_note("left", float(b0 + 2), x0 - 1.3, 1.6 * sc, l_pts, musical_score=0.9)
+            if with_rail_half and (lvl <= 3 or not is_high_energy):
+                x0 = -sign * 2.8 * sc * amp
+                x1 = sign * 2.8 * sc * amp
+                r_pts = [[1.3, -2.0 * sc * amp, b0 + 3.0], [x1 + 1.3, 1.6 * sc * amp, b0 + 3.75]]
+                l_pts = [[-1.3, -2.0 * sc * amp, b0 + 3.0], [x1 - 1.3, 1.6 * sc * amp, b0 + 3.75]]
+                add_note("right", float(b0 + 2), x0 + 1.3, 1.6 * sc * amp, r_pts, musical_score=0.9)
+                add_note("left", float(b0 + 2), x0 - 1.3, 1.6 * sc * amp, l_pts, musical_score=0.9)
             else:
                 for db in range(2, dur_beats):
                     cur_b = b0 + db
@@ -996,13 +1019,13 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     for sub in sub_list:
                         bt = cur_b + sub
                         u = (bt - (b0 + 2)) / max(1.0, float(dur_beats - 2))
-                        cx = -sign * 2.8 * sc * math.cos(math.pi * u)
-                        cy = (1.6 - 3.6 * math.sin(math.pi * u)) * sc
+                        cx = -sign * 2.8 * sc * amp * math.cos(math.pi * u)
+                        cy = (1.6 - 3.6 * math.sin(math.pi * u)) * sc * amp
                         add_note("right", bt, cx + 1.3, cy, musical_score=max(0.6, event_score_at(bt)))
                         add_note("left", bt, cx - 1.3, cy, musical_score=max(0.6, event_score_at(bt)))
 
-    def place_wide_split_wings(b0: int, dur_beats: int = 4) -> None:
-        """[P7] ワイド・スプリット＆対角ウィング"""
+    def place_wide_split_wings(b0: int, dur_beats: int = 4, is_high_energy: bool = True) -> None:
+        """[P7] ワイド・スプリット＆対角ウィング（サビは両手フル開放＆クロス連繋！）"""
         poses = [
             ((4.5 * sc, 2.85 * sc), (-4.5 * sc, 2.85 * sc)),
             ((4.4 * sc, -0.2 * sc), (-4.4 * sc, -0.2 * sc)),
@@ -1010,21 +1033,23 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
             ((4.5 * sc, 2.85 * sc), (-4.4 * sc, -2.2 * sc)),
             ((4.4 * sc, -2.2 * sc), (-4.5 * sc, 2.85 * sc)),
         ]
-        if lvl >= 3:
-            # Expert/Master: サビのスプリット開閉に安全X字クロスアクセントを織り込む！
+        if lvl >= 2:
             poses.append(((-2.05 * sc, 0.35), (2.05 * sc, -2.1 * sc)))
         if lvl == 4:
             poses.append(((-2.05 * sc, -2.1 * sc), (2.05 * sc, 0.35)))
         p_idx = 0
         for db in range(dur_beats):
             cur_b = b0 + db
-            slots = active_slots_in_beat(cur_b, include_16th=(lvl >= 3), max_hits=2 if lvl <= 2 else 3)
+            max_h = 1 if (lvl == 1 and not is_high_energy) else (3 if (lvl >= 2 and is_high_energy) else 2)
+            slots = active_slots_in_beat(cur_b, include_16th=(lvl >= 2 and is_high_energy), max_hits=max_h)
             if not slots:
                 slots = [{"sub": 0.0, "kick": 0.6, "snare": 0.4, "melody": 0.4, "pitch": 0.0, "str": 0.5, "_val": 0.5}]
-            if lvl >= 3 and len(slots) < 2:
-                ev2 = _get_sub_events(bf_map.get(cur_b))[2 if slots[0]["sub"] != 0.5 else 0]
-                slots = sorted(slots + [{**ev2, "_val": max(0.45, ev2["str"])}], key=lambda x: x["sub"])
-            if lvl == 4 and len(slots) < 3:
+            if is_high_energy and lvl >= 2:
+                evs_b = _get_sub_events(bf_map.get(cur_b))
+                for req_sub, ev_i in ((0.0, 0), (0.5, 2)):
+                    if req_sub not in {s["sub"] for s in slots}:
+                        slots = sorted(slots + [{**evs_b[ev_i], "_val": max(0.45, evs_b[ev_i]["str"])}], key=lambda x: x["sub"])
+            if is_high_energy and lvl == 4 and len(slots) < 3:
                 ev_all = _get_sub_events(bf_map.get(cur_b))
                 pref16 = ev_all[1] if (cur_b % 2 == 0) else ev_all[3]
                 if pref16["sub"] not in {s["sub"] for s in slots}:
@@ -1039,7 +1064,7 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                         add_note("left", bt, lx, ly, musical_score=max(0.55, se.get("_val", 0.6)))
                 else:
                     add_note("right", bt, rx, ry, musical_score=max(0.6, se.get("_val", 0.6)))
-                    if lvl >= 2 or se["sub"] == 0.0:
+                    if (is_high_energy and lvl >= 2) or se["sub"] == 0.0:
                         add_note("left", bt, lx, ly, musical_score=max(0.6, se.get("_val", 0.6)))
                 p_idx += 1
 
@@ -1089,28 +1114,27 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     add_note("left", bt, -vx, vy, musical_score=max(0.6, event_score_at(bt)))
                 v_i += 1
 
-    def place_dual_triangles(b0: int, dur_beats: int = 4) -> None:
-        """[P11] 外部リファレンス: 青・ピンク反転トライアングル（Expert/Masterは4拍目に安全Xクロス締め！）"""
+    def place_dual_triangles(b0: int, dur_beats: int = 4, is_high_energy: bool = True) -> None:
+        """[P11] 外部リファレンス: 青・ピンク反転トライアングル（エネルギー連動密度！）"""
         r_tri = [(1.6 * sc, -2.2 * sc), (4.5 * sc, -1.8 * sc), (3.4 * sc, 2.8 * sc)]
         l_tri = [(-4.5 * sc, 2.6 * sc), (-1.9 * sc, 2.5 * sc), (-3.1 * sc, -2.25 * sc)]
         idx = 0
         for db in range(dur_beats):
             cur_b = b0 + db
-            max_h = 1 if lvl == 1 else (2 if lvl == 2 else 3)
-            slots = active_slots_in_beat(cur_b, include_16th=(lvl >= 3), max_hits=max_h)
+            max_h = 1 if (lvl == 1 or (not is_high_energy and lvl == 2)) else (2 if (lvl == 2 or not is_high_energy) else 3)
+            slots = active_slots_in_beat(cur_b, include_16th=(lvl >= 3 and is_high_energy), max_hits=max_h)
             if not slots:
                 slots = [{"sub": 0.0, "kick": 0.5, "snare": 0.5, "melody": 0.5, "pitch": 0.0, "str": 0.5, "_val": 0.5}]
-            if lvl >= 3 and len(slots) < 2:
+            if is_high_energy and lvl >= 3 and len(slots) < 2:
                 ev2 = _get_sub_events(bf_map.get(cur_b))[2 if slots[0]["sub"] != 0.5 else 0]
                 slots = sorted(slots + [{**ev2, "_val": max(0.45, ev2["str"])}], key=lambda x: x["sub"])
-            if lvl == 4 and len(slots) < 3:
+            if is_high_energy and lvl == 4 and len(slots) < 3:
                 ev_all = _get_sub_events(bf_map.get(cur_b))
-                best16 = max((ev_all[1], ev_all[3]), key=lambda e: e["str"])
+                best16 = ev_all[1] if (cur_b % 2 == 0) else ev_all[3]
                 if best16["sub"] not in {x["sub"] for x in slots}:
                     slots = sorted(slots + [{**best16, "_val": max(0.45, best16["str"])}], key=lambda x: x["sub"])
             for se in slots:
                 bt = cur_b + se["sub"]
-                # 4拍目頭(db==3, sub==0.0): Expert/Masterは安全X字クロスで立体感とクロス数を強化！
                 if lvl >= 3 and db == 3 and se["sub"] == 0.0:
                     add_note("right", bt, -2.1 * sc, 0.35, musical_score=0.95)
                     add_note("left", bt, 2.1 * sc, -2.1 * sc, musical_score=0.95)
@@ -1118,7 +1142,7 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     continue
                 rx, ry = r_tri[idx % 3]
                 lx, ly = l_tri[idx % 3]
-                if se["sub"] == 0.0 or lvl == 4:
+                if (is_high_energy and (se["sub"] == 0.0 or lvl == 4)) or (not is_high_energy and db % 2 == 0 and se["sub"] == 0.0):
                     add_note("right", bt, rx, ry, musical_score=max(0.6, se.get("_val", 0.6)))
                     add_note("left", bt, lx, ly, musical_score=max(0.6, se.get("_val", 0.6)))
                 elif idx % 2 == 0:
@@ -1127,23 +1151,23 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     add_note("left", bt, lx, ly, musical_score=max(0.55, se.get("_val", 0.55)))
                 idx += 1
 
-    def place_box_corners(b0: int, dur_beats: int = 4) -> None:
-        """[P12] 外部リファレンス: ボックス4隅ステップ打ち（Expert/Masterは折り返しクロスアクセント付き！）"""
+    def place_box_corners(b0: int, dur_beats: int = 4, is_high_energy: bool = True) -> None:
+        """[P12] 外部リファレンス: ボックス4隅ステップ打ち（エネルギー連動密度！）"""
         r_box = [(1.8 * sc, -2.2 * sc), (4.45 * sc, -2.0 * sc), (4.45 * sc, 2.75 * sc), (2.2 * sc, 2.6 * sc)]
         l_box = [(-1.8 * sc, -2.2 * sc), (-4.45 * sc, -2.0 * sc), (-4.45 * sc, 2.75 * sc), (-2.2 * sc, 2.6 * sc)]
         idx = 0
         for db in range(dur_beats):
             cur_b = b0 + db
-            max_h = 1 if lvl == 1 else (2 if lvl == 2 else 3)
-            slots = active_slots_in_beat(cur_b, include_16th=(lvl >= 3), max_hits=max_h)
+            max_h = 1 if (lvl == 1 or (not is_high_energy and lvl == 2)) else (2 if (lvl == 2 or not is_high_energy) else 3)
+            slots = active_slots_in_beat(cur_b, include_16th=(lvl >= 3 and is_high_energy), max_hits=max_h)
             if not slots:
                 slots = [{"sub": 0.0, "kick": 0.5, "snare": 0.5, "melody": 0.5, "pitch": 0.0, "str": 0.5, "_val": 0.5}]
-            if lvl >= 3 and len(slots) < 2:
+            if is_high_energy and lvl >= 3 and len(slots) < 2:
                 ev2 = _get_sub_events(bf_map.get(cur_b))[2 if slots[0]["sub"] != 0.5 else 0]
                 slots = sorted(slots + [{**ev2, "_val": max(0.45, ev2["str"])}], key=lambda x: x["sub"])
-            if lvl == 4 and len(slots) < 3:
+            if is_high_energy and lvl == 4 and len(slots) < 3:
                 ev_all = _get_sub_events(bf_map.get(cur_b))
-                best16 = max((ev_all[1], ev_all[3]), key=lambda e: e["str"])
+                best16 = ev_all[1] if (cur_b % 2 == 0) else ev_all[3]
                 if best16["sub"] not in {x["sub"] for x in slots}:
                     slots = sorted(slots + [{**best16, "_val": max(0.45, best16["str"])}], key=lambda x: x["sub"])
             for se in slots:
@@ -1155,7 +1179,7 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     continue
                 rx, ry = r_box[idx % 4]
                 lx, ly = l_box[(idx + 2) % 4]
-                if lvl >= 3 and (se["sub"] == 0.0 or lvl == 4):
+                if is_high_energy and lvl >= 3 and (se["sub"] == 0.0 or lvl == 4):
                     add_note("right", bt, rx, ry, musical_score=max(0.6, se.get("_val", 0.6)))
                     add_note("left", bt, lx, ly, musical_score=max(0.6, se.get("_val", 0.6)))
                 elif idx % 2 == 0:
@@ -1203,13 +1227,25 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     b += 2
                     continue
 
-            if is_calm:
-                if lvl == 1 and (b % 2 == 1) and bf["energy"] < e_p35:
+            # 拍単位のエネルギー連動：本当に静かに落ちた拍(e < e_p20)は思い切って余白を作り、サビ爆発との抑揚を鮮明にする！
+            beat_e = float(bf["energy"])
+            if beat_e < min(0.42, e_p20):
+                if b % 2 == 1:
                     b += 1
                     continue
-                max_h = 1 if lvl <= 2 else (2 if lvl == 3 else (2 if (b % 4 == 3) else 3))
-                m_thr = float(prof["sub_thresh_main"]) + (0.08 if lvl == 4 else 0.10)
-                s_thr = float(prof["sub_thresh_sync16"]) + (0.10 if lvl == 4 else 0.14)
+                ax, ay = lead_arc[hit_n % len(lead_arc)]
+                add_note(lead_hand, float(b), ax, pitch_y(bf.get("melody_h", 0.0), bias=0.1), musical_score=0.55)
+                hit_n += 1
+                b += 1
+                continue
+
+            if is_calm or beat_e < e_p35:
+                if lvl == 1 and (b % 2 == 1) and beat_e < e_p35:
+                    b += 1
+                    continue
+                max_h = 1 if lvl <= 2 else 2
+                m_thr = float(prof["sub_thresh_main"]) + (0.12 if lvl >= 3 else 0.14)
+                s_thr = float(prof["sub_thresh_sync16"]) + (0.16 if lvl >= 3 else 0.18)
             else:
                 max_h = 1 if lvl == 1 else (2 if lvl == 2 else 3)
                 m_thr = float(prof["sub_thresh_main"])
@@ -1244,27 +1280,68 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                 gy = float(np.clip(ay * 0.65 + pitch_y(se["pitch"], bias=0.2) * 0.45, -2.4 * sc, 3.0 * sc))
                 add_note(lead_hand, bt, ax, gy, musical_score=max(0.5, se.get("_val", 0.55)))
 
-                if add_counter and (not is_calm or lvl == 4):
-                    c_thr = float(prof["verse_counter_thresh"]) + (0.14 if is_calm else 0.0)
+                if add_counter and not is_calm:
+                    c_thr = float(prof["verse_counter_thresh"])
                     if se["snare"] >= c_thr and se["sub"] in (0.0, 0.5):
                         add_note(other, bt, os * 4.45 * sc, 2.55 * sc, musical_score=se["snare"])
                     elif se["kick"] >= c_thr + 0.06 and se["sub"] in (0.0, 0.5) and lvl >= 3:
                         add_note(other, bt, os * 3.6 * sc, -2.2 * sc, musical_score=se["kick"])
-                    elif lvl == 4 and not is_calm and se["sub"] in (0.0, 0.5) and se["str"] >= 0.30:
+                    elif lvl == 4 and se["sub"] in (0.0, 0.5) and se["str"] >= 0.30:
                         add_note(other, bt, os * (4.35 if hit_n % 2 == 0 else 2.6) * sc, (2.4 if hit_n % 2 == 0 else -2.0) * sc, musical_score=se["str"])
-                    elif lvl == 4 and not is_calm and se["sub"] in (0.25, 0.75) and se["str"] >= 0.34:
+                    elif lvl == 4 and se["sub"] in (0.25, 0.75) and se["str"] >= 0.34:
                         add_note(other, bt, os * 4.1 * sc, -1.6 * sc, musical_score=se["str"])
                 hit_n += 1
             b += 1
 
     # =========================================================================
-    # Phase 4: 全24セクションの4色フル展開ストーリー（同じ展開を二度繰り返さない！）
+    # Phase 4: 全セクションの4色フル展開ストーリー（曲長や高音圧ロックでも緑・黄・クロスと抑揚を確実に両立！）
     # =========================================================================
     verse_idx = 0
     chorus_idx = 0
     pre_idx = 0
+    green_blocks_placed = 0
+    yellow_blocks_placed = 0
+    cross_blocks_placed = 0
+    # 曲長に依らず必ず達成すべきブロック目標数（緑・黄・クロス不足を自動補正！）
+    target_green_blocks = 5 if lvl <= 2 else 6
+    target_yellow_blocks = 5 if lvl <= 2 else 7
+    target_cross_blocks = 3 if lvl == 1 else (5 if lvl == 2 else (6 if lvl == 3 else 8))
 
-    for sec in sections:
+    def _place_green_varied(b_start: int, dur_b: int, is_hot: bool, idx_seed: int) -> None:
+        nonlocal green_blocks_placed
+        mode = green_blocks_placed % 5
+        green_blocks_placed += 1
+        if mode == 0:
+            if lvl == 1:
+                place_green_vocal_chain(b_start, dur_b, start_left=(idx_seed % 2 == 0), is_high_energy=is_hot)
+            else:
+                place_green_figure8_rail(b_start, dur_b, start_left=(idx_seed % 2 == 0))
+        elif mode == 1:
+            place_green_vocal_chain(b_start, dur_b, start_left=(idx_seed % 2 == 1), is_high_energy=is_hot)
+        elif mode == 2:
+            place_green_triangle_box(b_start, dur_b, shape="triangle" if idx_seed % 2 == 0 else "box")
+        elif mode == 3:
+            place_green_helix_spiral_rail(b_start, dur_b, direction=1 if idx_seed % 2 == 0 else -1)
+        else:
+            place_green_s_wave_accent(b_start, dur_b, start_right=(idx_seed % 2 == 0))
+
+    def _place_yellow_varied(b_start: int, dur_b: int, idx_seed: int) -> None:
+        nonlocal yellow_blocks_placed
+        # 5種中4種がレール付き（rainbow / infinity / vortex / pendulum_box）＋斜め大斬りチェーンで短尺曲でも黄色レール>=5本＆多様性保証！
+        mode = yellow_blocks_placed % 5
+        yellow_blocks_placed += 1
+        if mode == 0:
+            place_yellow_rainbow_arc_rail(b_start, dur_b, left_to_right=(idx_seed % 2 == 0))
+        elif mode == 1:
+            place_yellow_pendulum_box(b_start, dur_b)
+        elif mode == 2:
+            place_yellow_infinity_rail(b_start, dur_b, start_left=(idx_seed % 2 == 0))
+        elif mode == 3:
+            place_yellow_diagonal_slash_chain(b_start, dur_b, from_right=(idx_seed % 2 == 1))
+        else:
+            place_yellow_helix_vortex_rail(b_start, dur_b, direction=1 if idx_seed % 2 == 0 else -1)
+
+    for sec_i, sec in enumerate(sections):
         role = sec["role"]
         sec_e = float(sec["energy"])
         b0 = int(sec["beat_start"])
@@ -1272,27 +1349,49 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
         if b0 >= b1:
             continue
 
-        # --- INTRO / BREAK / OUTRO: 静と余白の美しいコントラスト（energy_corr を最大化！） ---
+        # --- INTRO / BREAK / OUTRO: 静と余白の美しいコントラスト（爆音アウトロはしっかり演出！） ---
         if role in ("intro", "break", "outro"):
             if role == "outro" and b1 >= end_beat - 4:
-                add_note("right", float(b0), 4.45 * sc, 2.5 * sc, [[4.1 * sc, -1.8 * sc, b0 + 2.0], [2.0 * sc, 0.3, b0 + 4.0]], musical_score=0.9)
-                add_note("left", float(b0), -4.45 * sc, 2.5 * sc, [[-4.1 * sc, -1.8 * sc, b0 + 2.0], [-2.0 * sc, 0.3, b0 + 4.0]], musical_score=0.9)
-                fin_b = int(min(b0 + 6, end_beat - 5))
+                # 終盤が高エネルギー(爆音ロックのフィナーレ)なら前半に熱量を残し、ラスト6拍で壮大に締める！
+                if sec_e >= e_p55 and b1 - b0 >= 10:
+                    place_wide_split_wings(b0, 4)
+                    if b0 + 4 + 4 <= b1 - 4:
+                        _place_yellow_varied(b0 + 4, 4, sec_i)
+                else:
+                    add_note("right", float(b0), 4.45 * sc, 2.5 * sc, [[4.1 * sc, -1.8 * sc, b0 + 2.0], [2.0 * sc, 0.3, b0 + 4.0]], musical_score=0.9)
+                    add_note("left", float(b0), -4.45 * sc, 2.5 * sc, [[-4.1 * sc, -1.8 * sc, b0 + 2.0], [-2.0 * sc, 0.3, b0 + 4.0]], musical_score=0.9)
+                fin_b = int(max(b0 + 4, min(b1 - 4, end_beat - 5)))
                 if fin_b + 3 <= end_beat:
                     place_yellow_infinity_rail(fin_b, dur_beats=4, start_left=True, is_finale=True)
+                    yellow_blocks_placed += 1
                 continue
 
             if role == "intro":
-                # イントロ前半: 優雅な片手大弧、後半: 緑リボン8の字レール（静の余白を保ってサビとのコントラストを際立たせる！）
-                if b0 in bf_map:
-                    add_note("right", float(b0), 2.0 * sc, 2.6 * sc, [[4.45 * sc, 0.2, b0 + 1.5], [1.8 * sc, -2.1 * sc, b0 + 3.0]], musical_score=0.9)
-                if b0 + 4 < b1 and not bf_map.get(b0 + 4, {}).get("is_quiet"):
-                    add_note("left", float(b0 + 4), -2.0 * sc, 2.6 * sc, [[-4.45 * sc, 0.2, b0 + 5.5], [-1.8 * sc, -2.1 * sc, b0 + 7.0]], musical_score=0.9)
-                if b0 + 8 + 4 <= b1:
-                    place_green_figure8_rail(b0 + 8, dur_beats=4, start_left=True)
+                if sec_e >= 0.45:
+                    # 高音圧イントロ：前半は控えめな片手レール＋ドラム、後半でAメロに向けて緩やかに上げる（サビより抑えて抑揚維持！）
+                    if b0 + 4 <= b1:
+                        add_note("right", float(b0), 2.0 * sc, 2.6 * sc, [[4.45 * sc, 0.2, b0 + 1.5], [1.8 * sc, -2.1 * sc, b0 + 2.5]], musical_score=0.9)
+                        if lvl >= 3:
+                            add_note("left", b0 + 1.0, -4.4 * sc, -2.0 * sc, musical_score=0.85)
+                            add_note("left", b0 + 2.0, -4.4 * sc, 2.5 * sc, musical_score=0.85)
+                    if b0 + 4 + 4 <= b1:
+                        place_vocal_sync_groove(b0 + 4, 4, "left", add_counter=False, sec_energy=min(sec_e, e_p35 - 0.01))
+                    if b0 + 8 + 4 <= b1:
+                        place_green_figure8_rail(b0 + 8, dur_beats=4, start_left=True)
+                        green_blocks_placed += 1
+                    if b0 + 12 + 4 <= b1:
+                        place_vocal_sync_groove(b0 + 12, 4, "right", add_counter=(lvl >= 3), sec_energy=sec_e)
+                else:
+                    # 静かな導入イントロ（ポップス/バラード）：余白を活かして優雅な片手大弧＋緑リボン8の字レール！
+                    if b0 in bf_map:
+                        add_note("right", float(b0), 2.0 * sc, 2.6 * sc, [[4.45 * sc, 0.2, b0 + 1.5], [1.8 * sc, -2.1 * sc, b0 + 3.0]], musical_score=0.9)
+                    if b0 + 4 < b1 and not bf_map.get(b0 + 4, {}).get("is_quiet"):
+                        add_note("left", float(b0 + 4), -2.0 * sc, 2.6 * sc, [[-4.45 * sc, 0.2, b0 + 5.5], [-1.8 * sc, -2.1 * sc, b0 + 7.0]], musical_score=0.9)
+                    if b0 + 8 + 4 <= b1:
+                        place_green_figure8_rail(b0 + 8, dur_beats=4, start_left=True)
+                        green_blocks_placed += 1
                 continue
 
-            # break / early outro: 密度を抑えて緑の優雅な8の字ロングレールで呼吸を整える！
             for sb in range(b0, b1, 4):
                 bf = bf_map.get(sb)
                 if not bf or bf["is_quiet"]:
@@ -1302,20 +1401,22 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                         place_green_figure8_rail(sb, dur_beats=4, start_left=True)
                     else:
                         place_green_helix_spiral_rail(sb, dur_beats=3, direction=-1)
+                    green_blocks_placed += 1
             continue
 
-        # --- VERSE: 6パターンの多彩なローテーション（緑5種・黄色レインボー・反転三角・ボックス・両手独立） ---
+        # --- VERSE: エネルギー連動の緩急 × 6パターンローテ ＋ 緑/黄/クロス不足の自動バランス配分 ---
         if role == "verse":
             vstyle = verse_idx % 6
             verse_idx += 1
             is_calm_v = sec_e < e_p35
+            is_mid_low_v = sec_e < e_p55
             is_hot_v = sec_e >= e_p70
             b = b0
             blk = 0
             while b < b1:
                 rem = min(4, b1 - b)
                 if any(wb in wall_by_beat for wb in range(b, b + rem)):
-                    place_vocal_sync_groove(b, rem, "right" if blk % 2 == 0 else "left", add_counter=True, sec_energy=sec_e)
+                    place_vocal_sync_groove(b, rem, "right" if blk % 2 == 0 else "left", add_counter=(not is_calm_v), sec_energy=sec_e)
                     b += rem
                     blk += 1
                     continue
@@ -1323,32 +1424,48 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                 if fill_in_blk and rem >= 2:
                     fb = fill_in_blk[0]
                     if fb > b:
-                        place_vocal_sync_groove(b, fb - b, "right" if blk % 2 == 0 else "left", add_counter=True, sec_energy=sec_e)
+                        place_vocal_sync_groove(b, fb - b, "right" if blk % 2 == 0 else "left", add_counter=(not is_calm_v), sec_energy=sec_e)
                     place_drum_fill_16th_burst(float(fb), "right" if blk % 2 == 0 else "left", rising=(blk % 2 == 0), cross_end=(lvl >= 3 and blk % 2 == 1))
                     if fb + 2 < b + rem:
-                        place_vocal_sync_groove(fb + 2, (b + rem) - (fb + 2), "left" if blk % 2 == 0 else "right", add_counter=True, sec_energy=sec_e)
+                        place_vocal_sync_groove(fb + 2, (b + rem) - (fb + 2), "left" if blk % 2 == 0 else "right", add_counter=(not is_calm_v), sec_energy=sec_e)
                     b += rem
                     blk += 1
                     continue
 
                 if is_calm_v:
-                    # 静かなAメロ: Normal/Hard/Expertは緑リボン8の字レールで余白とサビ爆発コントラストを両立！
+                    # 静かな落ちA/Bメロ: 余白と優雅な緑でサビ爆発とのコントラストを全難易度で鮮明にする！
                     if blk == 1 and rem >= 4:
-                        if lvl <= 3:
-                            place_green_figure8_rail(b, 4, start_left=(verse_idx % 2 == 0))
+                        if lvl == 1:
+                            place_green_vocal_chain(b, 4, start_left=(verse_idx % 2 == 0), is_high_energy=False)
                         else:
-                            place_green_vocal_chain(b, 4, start_left=(verse_idx % 2 == 0), is_high_energy=True)
+                            place_green_figure8_rail(b, 4, start_left=(verse_idx % 2 == 0))
+                        green_blocks_placed += 1
                     elif blk == 3 and rem >= 3:
-                        place_hand_independence(b, 3, "left" if verse_idx % 2 == 0 else "right", is_high_energy=(lvl == 4))
-                        if rem == 4 and lvl == 4:
-                            place_vocal_sync_groove(b + 3, 1, "right" if verse_idx % 2 == 0 else "left", add_counter=True, sec_energy=sec_e)
+                        place_hand_independence(b, 3, "left" if verse_idx % 2 == 0 else "right", is_high_energy=False)
                     else:
-                        place_vocal_sync_groove(b, rem, "right" if blk < 2 else "left", add_counter=(lvl == 4), sec_energy=sec_e)
+                        place_vocal_sync_groove(b, rem, "right" if blk < 2 else "left", add_counter=False, sec_energy=sec_e)
+                elif is_mid_low_v:
+                    # 中低エネルギーVerse: 片手ボーカル・緑・両手独立でスッキリ鳴らし、サビ爆発とのコントラストを際立たせる！
+                    if blk == 1 and rem >= 4 and green_blocks_placed < target_green_blocks:
+                        _place_green_varied(b, 4, is_hot=False, idx_seed=verse_idx + blk)
+                    elif blk == 2 and rem >= 3:
+                        place_hand_independence(b, 3, "right" if verse_idx % 2 == 0 else "left", is_high_energy=False)
+                    else:
+                        # Hard/Masterは中低Verseで少し引き算してサビ爆発とのエネルギー相関を明確化
+                        e_pass = min(sec_e, e_p35 - 0.01) if lvl in (2, 4) else sec_e
+                        place_vocal_sync_groove(b, rem, "right" if blk < 2 else "left", add_counter=False, sec_energy=e_pass)
+                elif blk == 1 and rem >= 4 and green_blocks_placed < target_green_blocks and (sec_i >= len(sections) // 3 or verse_idx % 2 == 1):
+                    _place_green_varied(b, 4, is_hot=is_hot_v, idx_seed=verse_idx + blk)
+                elif blk == 3 and rem >= 4 and cross_blocks_placed < target_cross_blocks:
+                    place_stay_crossover(b, 4, right_over=(cross_blocks_placed % 2 == 0))
+                    cross_blocks_placed += 1
+                elif blk == 2 and rem >= 4 and yellow_blocks_placed < target_yellow_blocks:
+                    _place_yellow_varied(b, 4, idx_seed=verse_idx + blk)
                 elif vstyle == 0:
                     if blk == 2 and rem >= 4:
-                        place_green_vocal_chain(b, 4, start_left=True, is_high_energy=is_hot_v)
+                        _place_green_varied(b, 4, is_hot=is_hot_v, idx_seed=verse_idx)
                     else:
-                        place_vocal_sync_groove(b, rem, "right" if blk < 2 else "left", add_counter=True, sec_energy=sec_e)
+                        place_vocal_sync_groove(b, rem, "right" if blk < 2 else "left", add_counter=(not is_mid_low_v or lvl >= 3), sec_energy=sec_e)
                 elif vstyle == 1:
                     if blk == 0 and rem >= 3:
                         place_hand_independence(b, 3, "right", is_high_energy=is_hot_v)
@@ -1356,58 +1473,65 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                             place_vocal_sync_groove(b + 3, 1, "left", add_counter=True, sec_energy=sec_e)
                     elif blk == 2 and rem >= 4:
                         place_green_triangle_box(b, 4, shape="triangle")
+                        green_blocks_placed += 1
                     elif blk == 3 and rem >= 4:
                         place_stay_crossover(b, 4, right_over=(verse_idx % 2 == 0))
+                        cross_blocks_placed += 1
                     else:
                         place_vocal_sync_groove(b, rem, "left", add_counter=True, sec_energy=sec_e)
                 elif vstyle == 2:
                     if blk == 1 and rem >= 4:
-                        place_sine_wave_wiper(b, 4, start_right=(verse_idx % 2 == 0), with_rail_half=True)
+                        place_sine_wave_wiper(b, 4, start_right=(verse_idx % 2 == 0), with_rail_half=True, is_high_energy=is_hot_v)
                     elif blk == 2 and rem >= 3:
                         place_hand_independence(b, 3, "left", is_high_energy=is_hot_v)
                         if rem == 4:
-                            place_vocal_sync_groove(b + 3, 1, "right", add_counter=True, sec_energy=sec_e)
+                            place_vocal_sync_groove(b + 3, 1, "right", add_counter=is_hot_v, sec_energy=sec_e)
                     elif blk == 3 and rem >= 4:
-                        place_yellow_rainbow_arc_rail(b, 4, left_to_right=(verse_idx % 2 == 0))
+                        _place_yellow_varied(b, 4, idx_seed=verse_idx)
                     else:
-                        place_vocal_sync_groove(b, rem, "right", add_counter=True, sec_energy=sec_e)
+                        place_vocal_sync_groove(b, rem, "right", add_counter=is_hot_v, sec_energy=sec_e)
                 elif vstyle == 3:
                     if blk == 0 and rem >= 4:
-                        place_dual_triangles(b, 4)
+                        place_dual_triangles(b, 4, is_high_energy=is_hot_v)
                     elif blk == 1 and rem >= 4:
                         place_windmill_spiral(b, 4, clockwise=(verse_idx % 2 == 0), is_high_energy=is_hot_v)
                     elif blk == 2 and rem >= 4:
                         place_green_helix_spiral_rail(b, 4, direction=1 if verse_idx % 2 == 0 else -1)
+                        green_blocks_placed += 1
                     else:
-                        place_wide_split_wings(b, rem)
+                        place_wide_split_wings(b, rem, is_high_energy=is_hot_v)
                 elif vstyle == 4:
                     if blk == 1 and rem >= 4:
-                        place_box_corners(b, 4)
+                        place_box_corners(b, 4, is_high_energy=is_hot_v)
                     elif blk == 2 and rem >= 4:
                         place_green_s_wave_accent(b, 4, start_right=(verse_idx % 2 == 0))
+                        green_blocks_placed += 1
                     elif blk == 3 and rem >= 4:
-                        place_yellow_pendulum_box(b, 4)
+                        _place_yellow_varied(b, 4, idx_seed=verse_idx + 1)
                     else:
-                        place_vocal_sync_groove(b, rem, "right" if blk == 0 else "left", add_counter=True, sec_energy=sec_e)
+                        place_vocal_sync_groove(b, rem, "right" if blk == 0 else "left", add_counter=is_hot_v, sec_energy=sec_e)
                 else:
                     if blk == 0 and rem >= 4:
                         place_green_triangle_box(b, 4, shape="box")
+                        green_blocks_placed += 1
                     elif blk == 1 and rem >= 3:
                         place_hand_independence(b, 3, "right", is_high_energy=is_hot_v)
                         if rem == 4:
                             place_vocal_sync_groove(b + 3, 1, "left", add_counter=True, sec_energy=sec_e)
                     elif blk == 2 and rem >= 4:
                         place_stay_crossover(b, 4, right_over=False)
+                        cross_blocks_placed += 1
                     else:
                         place_vocal_sync_groove(b, rem, "left", add_counter=True, sec_energy=sec_e)
                 b += rem
                 blk += 1
             continue
 
-        # --- PRE-CHORUS: 3回すべて異なる構成（ダイアモンド/ボックス/反転三角 → 緑らせん → 黄色斜め大斬り → 16分フィル！） ---
+        # --- PRE-CHORUS: 落ちBメロ(低エネルギー)は前半抜いて後半から急上昇ビルドアップ！ ---
         if role == "pre_chorus":
             p_idx = pre_idx
             pre_idx += 1
+            is_quiet_pre = sec_e < e_p35
             b = b0
             blk = 0
             while b < b1:
@@ -1423,46 +1547,50 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                                 place_diamond_chevron(b, fb - b, ascending=True)
                             place_drum_fill_16th_burst(float(fb), "right" if p_idx % 2 == 0 else "left", rising=True)
                         else:
-                            place_yellow_diagonal_slash_chain(b, b1 - b, from_right=(p_idx % 2 == 0))
+                            _place_yellow_varied(b, b1 - b, idx_seed=p_idx)
                     break
                 if any(wb in wall_by_beat for wb in range(b, b + rem)):
-                    place_vocal_sync_groove(b, rem, "right" if blk % 2 == 0 else "left", add_counter=True, sec_energy=sec_e)
+                    place_vocal_sync_groove(b, rem, "right" if blk % 2 == 0 else "left", add_counter=(not is_quiet_pre), sec_energy=sec_e)
+                elif is_quiet_pre and blk in (0, 1) and rem >= 4:
+                    # 落ちBメロ前半：優雅な緑レール＆静かなボーカルで呼吸を落とし、サビとの落差を最大化！
+                    if blk == 0:
+                        place_green_figure8_rail(b, 4, start_left=(p_idx % 2 == 0))
+                        green_blocks_placed += 1
+                    else:
+                        place_vocal_sync_groove(b, 4, "left", add_counter=False, sec_energy=sec_e)
                 elif blk == 0 and rem >= 4:
                     if p_idx % 3 == 0:
                         place_diamond_chevron(b, 4, ascending=True)
                     elif p_idx % 3 == 1:
-                        place_box_corners(b, 4)
+                        place_box_corners(b, 4, is_high_energy=(sec_e >= e_p55))
                     else:
-                        place_dual_triangles(b, 4)
+                        place_dual_triangles(b, 4, is_high_energy=(sec_e >= e_p55))
                 elif blk == 1 and rem >= 4:
-                    if p_idx % 2 == 0:
+                    if p_idx % 2 == 0 or cross_blocks_placed < target_cross_blocks:
                         place_stay_crossover(b, 4, right_over=(p_idx % 3 == 0))
+                        cross_blocks_placed += 1
                     else:
                         place_green_helix_spiral_rail(b, 4, direction=1)
+                        green_blocks_placed += 1
                 elif blk == 2 and rem >= 4:
-                    if p_idx % 3 == 0:
-                        place_yellow_diagonal_slash_chain(b, 4, from_right=True)
-                    elif p_idx % 3 == 1:
-                        place_yellow_pendulum_box(b, 4)
-                    else:
-                        place_yellow_rainbow_arc_rail(b, 4, left_to_right=True)
+                    _place_yellow_varied(b, 4, idx_seed=p_idx + 2)
                 else:
                     place_vocal_sync_groove(b, rem, "right", add_counter=True, sec_energy=sec_e)
                 b += rem
                 blk += 1
             continue
 
-        # --- CHORUS: サビ爆発！ 6種の進化脚本（黄色5種＋緑＋クロス＋風車＋ワイパー＋両手独立＋幾何学＋厳選フィル！） ---
+        # --- CHORUS: サビ爆発！ 1セクションにロングレール過密を避け、最高熱量と多彩パターンを両立！ ---
         if role == "chorus":
             c_idx = chorus_idx
             chorus_idx += 1
             chorus_scripts = [
-                ["xcross_split", "yellow_rainbow", "indep_rail", "windmill"],
-                ["stay_cross", "green_s_wave", "wide_split", "wiper"],
-                ["yellow_infinity", "indep_rail", "dual_triangles", "stay_cross"],
+                ["stay_cross", "yellow_pendulum", "wide_split", "windmill"],
+                ["xcross_split", "green_vocal_hot", "wide_split", "wiper"],
+                ["yellow_rainbow", "indep_rail", "dual_triangles", "stay_cross"],
                 ["wide_split", "wiper", "yellow_slash", "windmill"],
-                ["yellow_vortex", "stay_cross", "green_vocal_hot", "box_corners"],
-                ["xcross_split", "windmill", "yellow_pendulum", "wide_split"],
+                ["yellow_vortex", "stay_cross", "green_s_wave", "box_corners"],
+                ["xcross_split", "windmill", "yellow_infinity", "wide_split"],
             ]
             script = chorus_scripts[c_idx % len(chorus_scripts)]
             b = b0
@@ -1471,7 +1599,18 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                 rem = min(4, b1 - b)
                 wall_in_blk = [wb for wb in range(b, b + rem) if wb in wall_by_beat]
                 if wall_in_blk:
-                    place_vocal_sync_groove(b, rem, "right" if blk % 2 == 0 else "left", add_counter=True, sec_energy=max(sec_e, 0.75))
+                    wb = wall_in_blk[0]
+                    if wb > b:
+                        place_wide_split_wings(b, wb - b, is_high_energy=True)
+                    wt = wall_by_beat[wb]["type"]
+                    if wt == "crouch":
+                        place_squat_sequence(float(wb))
+                    elif wt in ("wall_left", "wall_right", "center"):
+                        place_side_dodge_arc(wt, float(wb))
+                    else:
+                        place_wide_split_wings(wb, min(2, (b + rem) - wb), is_high_energy=True)
+                    if wb + 3 < b + rem:
+                        place_wide_split_wings(wb + 3, (b + rem) - (wb + 3), is_high_energy=True)
                     b += rem
                     blk += 1
                     continue
@@ -1495,6 +1634,16 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     continue
 
                 pat = script[blk % len(script)]
+                # サビ終盤で緑・黄・クロスが目標未達なら優先的に織り込む（短尺曲対策！）
+                if rem >= 4 and blk == 3 and cross_blocks_placed < target_cross_blocks:
+                    pat = "stay_cross"
+                elif rem >= 4 and blk == 0 and lvl == 4 and cross_blocks_placed < target_cross_blocks:
+                    pat = "stay_cross"
+                elif rem >= 4 and blk == 2 and green_blocks_placed < target_green_blocks:
+                    pat = "green_s_wave" if c_idx % 2 == 0 else "green_vocal_hot"
+                elif rem >= 4 and blk == 1 and yellow_blocks_placed < target_yellow_blocks:
+                    pat = ["yellow_rainbow", "yellow_pendulum", "yellow_infinity", "yellow_vortex", "yellow_slash"][yellow_blocks_placed % 5]
+
                 if pat == "xcross_split" and rem >= 4:
                     if lvl == 4:
                         place_x_cross_rail(float(b), dur=1.5, right_over=(c_idx % 2 == 0))
@@ -1504,8 +1653,10 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     else:
                         place_x_cross_rail(float(b), dur=2.0, right_over=(c_idx % 2 == 0))
                         place_wide_split_wings(b + 2, 2)
+                    cross_blocks_placed += 1
                 elif pat == "stay_cross" and rem >= 4:
                     place_stay_crossover(b, 4, right_over=((c_idx + blk) % 2 == 0))
+                    cross_blocks_placed += 1
                 elif pat == "wiper" and rem >= 4:
                     place_sine_wave_wiper(b, 4, start_right=((c_idx + blk) % 2 == 0), with_rail_half=(lvl <= 2 or (lvl == 3 and blk % 2 == 0)))
                 elif pat == "windmill" and rem >= 4:
@@ -1521,18 +1672,25 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
                     place_box_corners(b, 4)
                 elif pat == "yellow_rainbow" and rem >= 4:
                     place_yellow_rainbow_arc_rail(b, 4, left_to_right=(c_idx % 2 == 0))
+                    yellow_blocks_placed += 1
                 elif pat == "yellow_infinity" and rem >= 4:
                     place_yellow_infinity_rail(b, 4, start_left=(c_idx % 2 == 0))
+                    yellow_blocks_placed += 1
                 elif pat == "yellow_slash" and rem >= 4:
                     place_yellow_diagonal_slash_chain(b, 4, from_right=(c_idx % 2 == 1))
+                    yellow_blocks_placed += 1
                 elif pat == "yellow_pendulum" and rem >= 4:
                     place_yellow_pendulum_box(b, 4)
+                    yellow_blocks_placed += 1
                 elif pat == "yellow_vortex" and rem >= 4:
                     place_yellow_helix_vortex_rail(b, 4, direction=1 if c_idx % 2 == 0 else -1)
+                    yellow_blocks_placed += 1
                 elif pat == "green_s_wave" and rem >= 4:
                     place_green_s_wave_accent(b, 4, start_right=(c_idx % 2 == 1))
+                    green_blocks_placed += 1
                 elif pat == "green_vocal_hot" and rem >= 4:
                     place_green_vocal_chain(b, 4, start_left=(c_idx % 2 == 0), is_high_energy=True)
+                    green_blocks_placed += 1
                 else:
                     place_wide_split_wings(b, rem)
                 b += rem

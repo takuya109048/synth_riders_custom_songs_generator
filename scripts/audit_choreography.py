@@ -217,8 +217,20 @@ def _measure_music_alignment(
                 b0 = (t0 - offset_s) / spb
                 b1 = (t0 + 2.0 - offset_s) / spb
                 sub = [n for n in notes if b0 <= float(n["beat"]) < b1]
+                # 極短スワイプ水増しを防ぎつつ、レール走行中の腕の連続運動(中間節)も正当に評価する
                 uniq_sub_b = len(set(round(float(s["beat"]) * 4.0) / 4.0 for s in sub))
-                score = float(uniq_sub_b) + sum(0.12 * math.hypot(float(s["x"]), float(s["y"])) for s in sub)
+                rail_segs = [
+                    seg
+                    for n in notes
+                    for seg in n.get("rail", [])
+                    if b0 <= float(seg[2]) < b1
+                ]
+                rail_motion = 0.25 * len(set(round(float(seg[2]) * 2.0) / 2.0 for seg in rail_segs))
+                score = (
+                    float(uniq_sub_b)
+                    + rail_motion
+                    + sum(0.12 * math.hypot(float(s["x"]), float(s["y"])) for s in sub)
+                )
                 win_e.append(float(np.mean(e_pts)))
                 win_m.append(score)
             t0 += 2.0
