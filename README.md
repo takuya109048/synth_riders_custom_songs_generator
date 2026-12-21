@@ -30,13 +30,17 @@ uv run python scripts/analyze_audio.py "sources/<ファイル名>.mp3"
 
 - `analysis/<曲名>.analysis.json` に BPM、ビート時刻、オンセット（打撃・強拍）、エネルギー推移、周波数帯域バランス、推定セクション（Aメロ/サビ等）を出力します。
 
-### 3. AI に譜面を書かせて `.synth` をビルド
-
-1. `analysis/<曲名>.analysis.json` をもとに、AI が `charts/<曲名>.chart.json` を作成します。
-2. 以下のコマンドでバリデーション & `.synth` ファイル化します。
+### 3. 音楽主導の譜面生成・定量監査・`.synth` ビルド
 
 ```powershell
-uv run python scripts/build_synth.py "charts/<曲名>.chart.json"
+# 1) HPSS解析データから音楽連動・フルボディ運動譜面を生成
+uv run python scripts/generate_chart.py "analysis/<曲名>.analysis.json" --name "<曲名>" --artist "<アーティスト>" --audio "sources/<ファイル名>.mp3"
+
+# 2) 音楽一致度・実質ストローク距離(cm)・脱交互打ち・安全性を厳格監査
+uv run python .agents/skills/dynamic-exercise-choreography/scripts/audit_choreography.py "charts/<アーティスト> - <曲名>.chart.json" --analysis "analysis/<曲名>.analysis.json"
+
+# 3) 無音カット・Offset=0統一・7項目OGG実波形検証付きで .synth をビルド
+uv run python scripts/build_synth.py "charts/<アーティスト> - <曲名>.chart.json"
 ```
 
 ## 環境要件

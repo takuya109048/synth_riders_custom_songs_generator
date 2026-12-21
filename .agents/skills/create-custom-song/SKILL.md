@@ -33,11 +33,14 @@ uv run python scripts/analyze_audio.py "<mp3_path>"
 
 ---
 
-## Step 3: ダイナミック・エクササイズ譜面を設計＆定量監査
+## Step 3: 音楽主導・フルボディ運動譜面を生成＆厳格監査
 
-1. **`dynamic-exercise-choreography` スキル**（`.agents/skills/dynamic-exercise-choreography/SKILL.md`）を読み込み、その設計原則・12 種ムーブメント語彙・音響マッピングに従って `charts/<artist> - <title>.chart.json` を作成する。
-2. 最低 2 難易度（標準：`Normal` + `Hard`、高負荷要望時は `Expert` も追加）を設計する。
-3. 以下の定量監査を実行し、**全難易度が `passed: true` になるまでブラッシュアップを繰り返す**：
+1. **`dynamic-exercise-choreography` スキル**（`.agents/skills/dynamic-exercise-choreography/SKILL.md`）を読み込む。
+2. `scripts/generate_chart.py` を使って HPSS 解析データ（`beat_features` / `sections`）から音楽表現に忠実なベース譜面（`Normal` / `Hard` / `Expert` / `Master`）を生成し、必要に応じて曲固有の演出を調整する：
+   ```powershell
+   uv run python scripts/generate_chart.py "analysis/<slug>.analysis.json" --name "<曲名>" --artist "<アーティスト>" --audio "<mp3_path>" --cover "<cover_path>"
+   ```
+3. 以下の厳格監査を実行し、**音楽エネルギー相関・実オンセット一致率・1ストローク距離(cm)・脱交互打ち率・可動域・安全性の全項目で `passed: true` になるまで改善する**：
 
 ```powershell
 uv run python .agents/skills/dynamic-exercise-choreography/scripts/audit_choreography.py "charts/<artist> - <title>.chart.json" --analysis "analysis/<slug>.analysis.json"
