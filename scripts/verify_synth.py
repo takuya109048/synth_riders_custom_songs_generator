@@ -141,6 +141,8 @@ def verify_synth_strict(
             for w in bm[wcat][diff_name]:
                 wt_key = float(w["time"]) / 64.0 * spb
                 wt_pos = float(w["position"][2]) / 20.0
+                wx_pos = float(w["position"][0])
+                wy_pos = float(w["position"][1])
                 wd = abs(wt_pos - wt_key)
                 if wd > max_wall_key_pos_diff:
                     max_wall_key_pos_diff = wd
@@ -148,6 +150,19 @@ def verify_synth_strict(
                     errors.append(f"[{diff_name}] 壁 time/position[2] 不一致: {wcat} diff={wd:.4f}s")
                 if wt_pos < 0.0 or wt_pos > audio_dur:
                     errors.append(f"[{diff_name}] 範囲外の壁: {wcat} ({wt_pos:.3f}s)")
+                # 壁の回避可能性チェック（エディタ標準位置 position=(0,0) からの極端な逸脱を検知）
+                if wcat == "Crouchs" and wy_pos < -0.18:
+                    errors.append(
+                        f"[{diff_name}] 回避不能な crouch 壁 (position[1]={wy_pos:.3f}m < -0.18m, t={wt_pos:.2f}s)"
+                    )
+                if wcat == "Slides":
+                    stype = int(w.get("slideType", -1))
+                    if stype == 0 and wx_pos < -0.15:  # wall_right が中央側へ越境
+                        errors.append(f"[{diff_name}] 中央越境した wall_right (position[0]={wx_pos:.3f}m, t={wt_pos:.2f}s)")
+                    elif stype == 1 and wx_pos > 0.15:  # wall_left が中央側へ越境
+                        errors.append(f"[{diff_name}] 中央越境した wall_left (position[0]={wx_pos:.3f}m, t={wt_pos:.2f}s)")
+                    elif abs(wy_pos) > 0.25:
+                        errors.append(f"[{diff_name}] 縦ズレ過大な Slide 壁 (position[1]={wy_pos:.3f}m, t={wt_pos:.2f}s)")
 
         note_heads.sort()
         first_note_s = note_heads[0] if note_heads else -1.0

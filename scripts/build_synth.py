@@ -138,11 +138,15 @@ def build_data_container(bpm: float, diff_spec: dict[str, Any]) -> synth_format.
         if wtype not in VALID_WALL_TYPES:
             raise ValueError(f"不正な壁種別: {wtype} (許可値: {sorted(VALID_WALL_TYPES)})")
         beat = float(wall["beat"])
-        x = float(wall.get("x", 0.0))
-        y = float(wall.get("y", 0.0))
+        # chart.json の壁 x, y は公式エディタ標準位置 (WALL_OFFSETS) からの相対オフセットとする。
+        # (0.0, 0.0) を指定すれば公式エディタと同じ安全で避けやすい標準位置に配置される。
+        rel_x = float(wall.get("x", 0.0))
+        rel_y = float(wall.get("y", 0.0))
         angle = float(wall.get("angle", 0.0))
-        wid = synth_format.WALL_TYPES[wtype][0]
-        dc.walls[beat] = np.array([[x, y, beat, wid, angle]], dtype=float)
+        wid, default_offset = synth_format.WALL_TYPES[wtype]
+        grid_x = default_offset[0] + rel_x
+        grid_y = default_offset[1] + rel_y
+        dc.walls[beat] = np.array([[grid_x, grid_y, beat, wid, angle]], dtype=float)
 
     for b in diff_spec.get("lights", []):
         fb = float(b)

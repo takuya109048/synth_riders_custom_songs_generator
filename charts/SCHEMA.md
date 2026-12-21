@@ -50,4 +50,5 @@
 - `type` (notes): `"right"` / `"left"` / `"single"` / `"both"`
 - `rail`: 任意。`[x, y, beat]` の配列。`beat` は親ノートの `beat` より厳密に大きく単調増加であること。
 - `type` (walls): `"wall_right"` / `"wall_left"` / `"angle_right"` / `"center"` / `"angle_left"` / `"crouch"` / `"square"` / `"triangle"`
+  - 壁の `x, y` は **公式エディタ標準位置からの相対オフセット**（既定 `0.0, 0.0` で安全に回避できる公式標準位置に配置される）。通常は `0.0, 0.0` を指定すること。
 - `difficulties` キー: `"Easy"` / `"Normal"` / `"Hard"` / `"Expert"` / `"Master"` / `"Custom"`
