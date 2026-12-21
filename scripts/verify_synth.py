@@ -13,6 +13,7 @@ from typing import Any
 import librosa
 import numpy as np
 import soundfile as sf
+from synth_mapping_helper import analysis as smh_analysis
 from synth_mapping_helper import synth_format
 
 
@@ -169,19 +170,29 @@ def verify_synth_strict(
         last_note_s = note_heads[-1] if note_heads else -1.0
         first_note_diff = abs(first_note_s - first_sound_s) if (first_note_s >= 0 and first_sound_s >= 0) else -1.0
 
-        # 5b. 厳密な音楽グリッド(1/4拍=16分音符)一致チェック（浮動小数分割による音ズレを永久禁止）
+        # 5b. 厳密な音楽グリッド(1/8拍=32分音符)一致チェック（連打スタック32分まで許可、非音楽的浮動小数分割を永久禁止）
         off_grid_count = 0
         if first_note_s >= 0:
             for nt in note_heads:
                 rel_beat = (nt - first_note_s) / spb
-                # 1/4拍 (16分) グリッドとの誤差が 0.03拍以上あれば非音楽的ズレと判定
-                if abs(rel_beat * 4.0 - round(rel_beat * 4.0)) > 0.03:
+                if abs(rel_beat * 8.0 - round(rel_beat * 8.0)) > 0.03:
                     off_grid_count += 1
             if off_grid_count > 0:
                 errors.append(
-                    f"[{diff_name}] 1/4拍(16分)グリッドから外れた非音楽的タイミングのノートが "
+                    f"[{diff_name}] 1/8拍(32分)グリッドから外れた非音楽的タイミングのノートが "
                     f"{off_grid_count}/{len(note_heads)} 件あります（音ズレ原因）"
                 )
+
+        # 5c. SMH公式物理警告チェック（spiral_breakdown / spiral_distortion / head_area）
+        smh_warns = smh_analysis.warnings(dc, last_beat=audio_dur / spb)
+        from collections import Counter as _Counter
+        smh_wc = _Counter(w.type for w in smh_warns)
+        if smh_wc.get("spiral_breakdown", 0) > 0:
+            errors.append(f"[{diff_name}] SMH公式警告: 到達不可能 spiral_breakdown が {smh_wc['spiral_breakdown']} 件")
+        if smh_wc.get("spiral_distortion", 0) > 0:
+            errors.append(f"[{diff_name}] SMH公式警告: 過遠距離 spiral_distortion が {smh_wc['spiral_distortion']} 件")
+        if smh_wc.get("head_area", 0) > 0:
+            errors.append(f"[{diff_name}] SMH公式警告: 顔面視界ブロック head_area が {smh_wc['head_area']} 件")
 
         # 6. 先頭ノートと実音開始の一致チェック
         if first_note_s >= 0 and first_sound_s >= 0 and first_note_diff > max_first_note_diff_sec:
