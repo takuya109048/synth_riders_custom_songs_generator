@@ -1,4 +1,4 @@
-"""SMH公式物理チェッカー・実質難易度階段(EPS)・連打スパム禁止・32分乱用禁止・正直な実音一致率・外部パターン多様性を厳格監査するスクリプト。"""
+"""SMH公式物理チェッカー・実質難易度階段(EPS)・連打スパム禁止・32分乱用禁止・正直な実音一致率・黄色/緑スペシャル多彩展開・9大パターン多様性を厳格監査するスクリプト。"""
 
 from __future__ import annotations
 
@@ -33,7 +33,13 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_safe_crosses": 2,
         "min_wiper_sways": 2,
         "min_rail_plus_hits": 0,
-        "min_pattern_variety": 4,
+        "min_green_notes": 8,
+        "min_green_rails": 2,
+        "min_yellow_notes": 6,
+        "min_yellow_rails": 2,
+        "max_yellow_center_dot_pct": 35.0,
+        "min_yellow_x_span_cm": 50.0,
+        "min_pattern_variety": 6,
         "min_sync16_pct": 0.0,
         "min_honest_onset_pct": 65.0,
         "min_energy_corr": 0.35,
@@ -54,7 +60,13 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_safe_crosses": 4,
         "min_wiper_sways": 4,
         "min_rail_plus_hits": 2,
-        "min_pattern_variety": 5,
+        "min_green_notes": 14,
+        "min_green_rails": 3,
+        "min_yellow_notes": 10,
+        "min_yellow_rails": 4,
+        "max_yellow_center_dot_pct": 35.0,
+        "min_yellow_x_span_cm": 55.0,
+        "min_pattern_variety": 8,
         "min_sync16_pct": 0.0,
         "min_honest_onset_pct": 65.0,
         "min_energy_corr": 0.40,
@@ -75,7 +87,13 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_safe_crosses": 8,
         "min_wiper_sways": 6,
         "min_rail_plus_hits": 6,
-        "min_pattern_variety": 6,
+        "min_green_notes": 18,
+        "min_green_rails": 4,
+        "min_yellow_notes": 14,
+        "min_yellow_rails": 4,
+        "max_yellow_center_dot_pct": 35.0,
+        "min_yellow_x_span_cm": 60.0,
+        "min_pattern_variety": 9,
         "min_sync16_pct": 5.0,
         "min_honest_onset_pct": 62.0,
         "min_energy_corr": 0.42,
@@ -96,7 +114,13 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_safe_crosses": 14,
         "min_wiper_sways": 8,
         "min_rail_plus_hits": 14,
-        "min_pattern_variety": 7,
+        "min_green_notes": 22,
+        "min_green_rails": 4,
+        "min_yellow_notes": 18,
+        "min_yellow_rails": 5,
+        "max_yellow_center_dot_pct": 30.0,
+        "min_yellow_x_span_cm": 65.0,
+        "min_pattern_variety": 9,
         "min_sync16_pct": 12.0,
         "min_honest_onset_pct": 58.0,
         "min_energy_corr": 0.42,
@@ -117,7 +141,13 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_safe_crosses": 18,
         "min_wiper_sways": 10,
         "min_rail_plus_hits": 20,
-        "min_pattern_variety": 7,
+        "min_green_notes": 26,
+        "min_green_rails": 5,
+        "min_yellow_notes": 22,
+        "min_yellow_rails": 5,
+        "max_yellow_center_dot_pct": 30.0,
+        "min_yellow_x_span_cm": 68.0,
+        "min_pattern_variety": 9,
         "min_sync16_pct": 18.0,
         "min_honest_onset_pct": 55.0,
         "min_energy_corr": 0.42,
@@ -158,7 +188,6 @@ def _measure_music_alignment(
     ec = analysis.get("energy_curve", [])
     raw_onsets = np.array([float(o["t"]) for o in analysis.get("onsets", []) if float(o.get("strength", 0.0)) >= 0.20])
 
-    # beat_features の sub_events (16分単位の実ドラム・実メロディ発音) をマップ化
     bf_map: dict[int, dict[str, Any]] = {int(bf["beat"]): bf for bf in analysis.get("beat_features", [])}
     active_sub_beats: set[float] = set()
     for b_int, bf in bf_map.items():
@@ -178,7 +207,6 @@ def _measure_music_alignment(
                 if float(o.get("str", 0.0)) >= 0.28:
                     active_sub_beats.add(round((b_int + float(o["sub"])) * 4.0) / 4.0)
 
-    # 2秒窓の音源エネルギー vs 譜面の運動強度（ノーツ数＋空間広がり）
     win_e, win_m = [], []
     if ec:
         t0 = max(offset_s, float(ec[0]["t"]))
@@ -189,7 +217,6 @@ def _measure_music_alignment(
                 b0 = (t0 - offset_s) / spb
                 b1 = (t0 + 2.0 - offset_s) / spb
                 sub = [n for n in notes if b0 <= float(n["beat"]) < b1]
-                # 極短スワイプ水増しで相関をごまかせないよう、ユニーク8分/16分拍＋空間広がりで評価
                 uniq_sub_b = len(set(round(float(s["beat"]) * 4.0) / 4.0 for s in sub))
                 score = float(uniq_sub_b) + sum(0.12 * math.hypot(float(s["x"]), float(s["y"])) for s in sub)
                 win_e.append(float(np.mean(e_pts)))
@@ -201,7 +228,6 @@ def _measure_music_alignment(
         else 0.0
     )
 
-    # 正直な全ノーツ実音一致率（連打の途中ノードも一切除外しない！）
     uniq_beats = sorted(set(round(float(n["beat"]) * 8.0) / 8.0 for n in notes))
     raw_hits = 0
     honest_hits = 0
@@ -210,7 +236,6 @@ def _measure_music_alignment(
         is_raw = bool(len(raw_onsets) > 0 and float(np.min(np.abs(raw_onsets - t_note))) <= 0.065)
         if is_raw:
             raw_hits += 1
-        # 32分裏拍は sub_events (16分) に乗らないため、生オンセットに本当にある場合しか一致と認めない！
         is_16th = abs(b * 4.0 - round(b * 4.0)) <= 0.02
         b16 = round(b * 4.0) / 4.0
         is_sub_hit = is_16th and (b16 in active_sub_beats)
@@ -245,14 +270,15 @@ def audit_difficulty(
     dur_sec = max(1.0, (max_b - min_b) * spb)
     dur_min = dur_sec / 60.0
 
-    # 1. SMH 公式警告検査（spiral_breakdown / spiral_distortion / head_area / straight_rail）
+    # 1. SMH 公式警告検査
     dc = _to_smh_datacontainer(diff_data, bpm)
     smh_warns = smh_analysis.warnings(dc, last_beat=max_b + 8.0)
     smh_warn_counts = Counter(w.type for w in smh_warns)
 
-    # 2. 実測手速度(sq/s)・総運動量(m/分)・フレーズスイング幅(cm)
+    # 2. 実測手速度(sq/s: right/left だけでなく single/both の連続軌道も監査！)・総運動量・フレーズスイング幅
     hand_all: dict[str, list[tuple[float, float, float]]] = {"right": [], "left": []}
-    rail_intervals: dict[str, list[tuple[float, float]]] = {"right": [], "left": []}
+    special_all: dict[str, list[tuple[float, float, float]]] = {"single": [], "both": []}
+    rail_intervals: dict[str, list[tuple[float, float]]] = {"right": [], "left": [], "single": [], "both": []}
     rail_count = 0
     for n in notes:
         b_n = float(n["beat"])
@@ -261,6 +287,8 @@ def audit_difficulty(
         nt = n["type"]
         if nt in hand_all:
             hand_all[nt].append((t, x, y))
+        elif nt in special_all:
+            special_all[nt].append((t, x, y))
         if n.get("rail"):
             rail_count += 1
             r_end = float(n["rail"][-1][2])
@@ -269,13 +297,15 @@ def audit_difficulty(
             for rx, ry, rb in n["rail"]:
                 if nt in hand_all:
                     hand_all[nt].append((float(rb) * spb, float(rx), float(ry)))
+                elif nt in special_all:
+                    special_all[nt].append((float(rb) * spb, float(rx), float(ry)))
 
     speeds_sq_s: list[float] = []
     total_motion_grid = 0.0
     over_speed_count = 0
-    for pts in hand_all.values():
-        pts.sort()
-        for (t1, x1, y1), (t2, x2, y2) in zip(pts, pts[1:]):
+    for track_pts in (*hand_all.values(), *special_all.values()):
+        track_pts.sort()
+        for (t1, x1, y1), (t2, x2, y2) in zip(track_pts, track_pts[1:]):
             dt = t2 - t1
             if dt <= 1e-4:
                 continue
@@ -291,12 +321,12 @@ def audit_difficulty(
     p95_speed = float(np.percentile(speeds_sq_s, 95)) if speeds_sq_s else 0.0
     motion_m_per_min = (total_motion_grid * GRID_CM / 100.0) / dur_min
 
-    # 2秒ウィンドウごとの実質フレーズスイング幅
+    # 2秒ウィンドウごとの実質フレーズスイング幅（right/left/single/both 全チャンネル評価）
     phrase_spans_cm: list[float] = []
     t_cur = min_b * spb
     t_max = max_b * spb
     while t_cur + 2.0 <= t_max:
-        for pts in hand_all.values():
+        for pts in (*hand_all.values(), *special_all.values()):
             wpts = [(x, y) for t, x, y in pts if t_cur <= t < t_cur + 2.0]
             if len(wpts) >= 2:
                 wxs = [p[0] for p in wpts]
@@ -306,7 +336,7 @@ def audit_difficulty(
         t_cur += 2.0
     med_phrase_span_cm = float(np.median(phrase_spans_cm)) if phrase_spans_cm else 0.0
 
-    # 3. 連打バースト（<=0.28拍間隔が4発以上連なる塊）・連打ノーツ占有率・実質ジェスチャーEPS・32分比率・16分シンコペーション率
+    # 3. 連打バースト・占有率・実質ジェスチャーEPS・32分比率・16分シンコペーション率
     uniq_b = sorted(set(round(b * 8.0) / 8.0 for b in beats))
     iois = [round(b2 - b1, 3) for b1, b2 in zip(uniq_b, uniq_b[1:]) if b2 - b1 > 0.01]
     bins = [round(min(d, 4.0) * 8.0) / 8.0 for d in iois]
@@ -314,7 +344,6 @@ def audit_difficulty(
     tot_b = sum(b_cnt.values())
     ioi_entropy = -sum((c / tot_b) * math.log2(c / tot_b) for c in b_cnt.values() if c > 0) if tot_b else 0.0
 
-    # 連打バースト（4連続以上の <=0.28拍）とそのノーツ占有率を計測
     stream_lens: list[int] = []
     stream_beats_set: set[float] = set()
     cur_group: list[float] = [uniq_b[0]]
@@ -333,10 +362,6 @@ def audit_difficulty(
     stream_note_count = sum(1 for n in notes if (round(float(n["beat"]) * 8.0) / 8.0) in stream_beats_set)
     stream_note_ratio = stream_note_count / max(1, len(notes))
 
-    # 実質ジェスチャー頻度 (EFFECTIVE_gesture_EPS):
-    # - 32分スワイプ連続 (< 0.20拍) は 1 回のスワイプ動作として圧縮（水増し禁止！）
-    # - 同一時刻の同時押しは 1.25 アクション相当（両手同時制御負荷を適度に加味しつつ連打水増しを拒否）
-    # - 16分 (0.25拍) の連打バースト(4連以上)も、単なるなぞり水増しにならないよう 2 音目以降は 0.45 重みで評価
     by_slot: dict[float, list[dict[str, Any]]] = {}
     for n in notes:
         by_slot.setdefault(round(float(n["beat"]) * 8.0) / 8.0, []).append(n)
@@ -347,13 +372,12 @@ def audit_difficulty(
     for b_slot in sorted(by_slot.keys()):
         dt_b = b_slot - prev_act_b
         slot_notes = by_slot[b_slot]
-        mult = 1.20 if len(slot_notes) >= 2 else 1.0
+        has_both = any(n["type"] == "both" for n in slot_notes)
+        mult = 1.20 if (len(slot_notes) >= 2 or has_both) else 1.0
         if dt_b < 0.20:
-            # 32分スワイプ連打は実質 1 スワイプ動作（追加アクションほぼ0）
             eff_actions += 0.08
             in_short_run += 1
         elif b_slot in stream_beats_set and dt_b <= 0.28:
-            # 16分連打バーストの継続音は半分の独立ジェスチャーとして計上
             in_short_run += 1
             eff_actions += (0.50 if in_short_run >= 2 else 1.0) * mult
         else:
@@ -362,20 +386,62 @@ def audit_difficulty(
         prev_act_b = b_slot
     effective_gesture_eps = eff_actions / dur_sec
 
-    # 32分裏拍ノーツ比率 & 16分シンコペーション(0.25/0.75)比率
     notes_32nd = sum(
-        1 for n in notes if abs((float(n["beat"]) % 1.0) * 8.0 - round((float(n["beat"]) % 1.0) * 8.0)) <= 0.05
+        1
+        for n in notes
+        if abs((float(n["beat"]) % 1.0) * 8.0 - round((float(n["beat"]) % 1.0) * 8.0)) <= 0.05
         and int(round((float(n["beat"]) % 1.0) * 8.0)) % 2 == 1
     )
     ratio_32nd_pct = notes_32nd / max(1, len(notes)) * 100.0
 
     notes_sync16 = sum(
-        1 for n in notes if round((float(n["beat"]) % 1.0) * 4.0) / 4.0 in (0.25, 0.75)
+        1
+        for n in notes
+        if round((float(n["beat"]) % 1.0) * 4.0) / 4.0 in (0.25, 0.75)
         and abs(float(n["beat"]) * 4.0 - round(float(n["beat"]) * 4.0)) <= 0.02
     )
     syncopated_16th_pct = notes_sync16 / max(1, len(notes)) * 100.0
 
-    # 4. 両手独立(片手レール中に反対手ヒット)・スプリット同時押し・単発交互率・安全クロス・危険衝突・パラレルワイパー
+    # 4. 緑(single) / 黄色(both) スペシャル演出の徹底監査！
+    green_notes = [n for n in notes if n["type"] == "single"]
+    yellow_notes = [n for n in notes if n["type"] == "both"]
+    green_rails = sum(1 for n in green_notes if n.get("rail"))
+    yellow_rails = sum(1 for n in yellow_notes if n.get("rail"))
+
+    # 黄色「ど真ん中1点ポツン」率（|x| < 0.6 かつレールなし単発）と左右スパン(cm)
+    yellow_center_dots = sum(1 for n in yellow_notes if abs(float(n["x"])) < 0.6 and not n.get("rail"))
+    yellow_center_dot_pct = (yellow_center_dots / max(1, len(yellow_notes))) * 100.0 if yellow_notes else 100.0
+    yellow_all_xs = [p[1] for p in special_all["both"]]
+    yellow_x_span_cm = (max(yellow_all_xs) - min(yellow_all_xs)) * GRID_CM if len(yellow_all_xs) >= 2 else 0.0
+
+    # 緑スペシャルセクション回数（3連続以上の緑チェーン or 緑ロングレール）
+    green_chains = 0
+    if green_notes:
+        g_cur = 1
+        for g1, g2 in zip(green_notes, green_notes[1:]):
+            if float(g2["beat"]) - float(g1["beat"]) <= 1.25:
+                g_cur += 1
+            else:
+                if g_cur >= 3:
+                    green_chains += 1
+                g_cur = 1
+        if g_cur >= 3:
+            green_chains += 1
+    green_special_sections = green_chains + green_rails
+
+    # 緑(single)/黄色(both)と青/ピンクの同時混在衝突チェック（Special の手ロック混乱を防止！）
+    special_hand_conflicts = 0
+    for n in notes:
+        if n["type"] not in ("right", "left"):
+            continue
+        nb = float(n["beat"])
+        # 緑/黄レール走行中、または同スロットの黄色/緑に青・ピンクが重なるのを検知
+        if any((rs - 0.05) <= nb <= (re + 0.05) for rs, re in (*rail_intervals["single"], *rail_intervals["both"])):
+            special_hand_conflicts += 1
+        elif any(abs(nb - float(sn["beat"])) <= 0.12 for sn in (*green_notes, *yellow_notes)):
+            special_hand_conflicts += 1
+
+    # 5. 両手独立・スプリット・交互率・安全クロス・危険衝突・パラレルワイパー
     rail_plus_hit_count = 0
     for n in notes:
         nt = n["type"]
@@ -434,7 +500,7 @@ def audit_difficulty(
             last_side = side
             last_t = wt
 
-    # 5. 壁チェック（種類・頻度・間隔・干渉）
+    # 6. 壁チェック
     walls_per_min = len(walls) / dur_min
     wall_type_counts = Counter(w["type"] for w in walls)
     wall_types_used = len(wall_type_counts)
@@ -453,7 +519,7 @@ def audit_difficulty(
                 ):
                     wall_conflicts += 1
 
-    # 6. パターン多様性（7大カテゴリの網羅度）
+    # 7. パターン多様性（9大カテゴリの網羅度：緑＆黄色スペシャルを含む！）
     pattern_cats = {
         "long_rails": rail_count >= 10,
         "safe_cross": len(safe_cross_ts) >= 4,
@@ -462,10 +528,17 @@ def audit_difficulty(
         "hand_independence": rail_plus_hit_count >= 4,
         "drum_fill_burst": len(stream_lens) >= 3,
         "wall_choreography": len(walls) >= 8 and wall_types_used >= 3,
+        "green_specials": len(green_notes) >= int(th["min_green_notes"]) and green_rails >= int(th["min_green_rails"]),
+        "yellow_dynamic": (
+            len(yellow_notes) >= int(th["min_yellow_notes"])
+            and yellow_rails >= int(th["min_yellow_rails"])
+            and yellow_center_dot_pct <= th["max_yellow_center_dot_pct"]
+            and yellow_x_span_cm >= th["min_yellow_x_span_cm"]
+        ),
     }
     pattern_variety_count = sum(1 for v in pattern_cats.values() if v)
 
-    # 7. グリッドチェック＆音楽一致度
+    # 8. グリッド＆音楽一致度
     off_32nd = sum(1 for n in notes if abs(float(n["beat"]) * 8.0 - round(float(n["beat"]) * 8.0)) > 0.02)
     rhythm_prof = (analysis or {}).get("rhythm_profile", {})
     has_32nd_in_song = bool(rhythm_prof.get("has_32nd_notes", False))
@@ -489,12 +562,12 @@ def audit_difficulty(
         )
     if unsafe_collisions > 0:
         failures.append(f"上下差のない同時クロス衝突が {unsafe_collisions} 件あります")
+    if special_hand_conflicts > 0:
+        failures.append(f"緑/黄色スペシャルと青/ピンクの同時混在衝突が {special_hand_conflicts} 件あります")
     if off_32nd > 0:
         failures.append(f"1/8拍音楽グリッドから外れたノーツが {off_32nd} 件あります")
     if not has_32nd_in_song and ratio_32nd_pct > 4.0:
-        failures.append(
-            f"曲テンポに存在しない32分音符の乱用: {ratio_32nd_pct:.1f}% > 4.0% (実音源は16分基準です)"
-        )
+        failures.append(f"曲テンポに存在しない32分音符の乱用: {ratio_32nd_pct:.1f}% > 4.0% (実音源は16分基準です)")
     if tight_walls > 0:
         failures.append(f"間隔が狭い連続壁が {tight_walls} 組あります (<3.0秒)")
     if wall_conflicts > 0:
@@ -516,9 +589,7 @@ def audit_difficulty(
     if ioi_entropy < th["min_ioi_entropy"]:
         failures.append(f"リズムが等間隔すぎます: IOIエントロピー {ioi_entropy:.2f} < {th['min_ioi_entropy']:.2f} bits")
     if song_has_16th_groove and syncopated_16th_pct < th["min_sync16_pct"]:
-        failures.append(
-            f"16分裏拍シンコペーション不足: {syncopated_16th_pct:.1f}% < {th['min_sync16_pct']:.1f}%"
-        )
+        failures.append(f"16分裏拍シンコペーション不足: {syncopated_16th_pct:.1f}% < {th['min_sync16_pct']:.1f}%")
     if med_phrase_span_cm < th["min_phrase_span_cm"]:
         failures.append(
             f"2秒フレーズの実質スイング幅不足: 中央値 {med_phrase_span_cm:.1f}cm < {th['min_phrase_span_cm']:.1f}cm"
@@ -534,13 +605,28 @@ def audit_difficulty(
     if wiper_sways < th["min_wiper_sways"]:
         failures.append(f"パラレル・ワイパー不足: {wiper_sways} < {int(th['min_wiper_sways'])} 回")
     if rail_plus_hit_count < th["min_rail_plus_hits"]:
+        failures.append(f"両手独立(片手レール＋別手ヒット)不足: {rail_plus_hit_count} < {int(th['min_rail_plus_hits'])} 回")
+    # 緑・黄色スペシャル演出の厳格ゲート
+    if len(green_notes) < th["min_green_notes"]:
+        failures.append(f"緑(single)ノーツ不足: {len(green_notes)} < {int(th['min_green_notes'])} 件")
+    if green_rails < th["min_green_rails"]:
+        failures.append(f"緑(single)レール不足: {green_rails} < {int(th['min_green_rails'])} 本")
+    if len(yellow_notes) < th["min_yellow_notes"]:
+        failures.append(f"黄色(both)ノーツ不足: {len(yellow_notes)} < {int(th['min_yellow_notes'])} 件")
+    if yellow_rails < th["min_yellow_rails"]:
+        failures.append(f"黄色(both)レール不足: {yellow_rails} < {int(th['min_yellow_rails'])} 本")
+    if yellow_center_dot_pct > th["max_yellow_center_dot_pct"]:
         failures.append(
-            f"両手独立(片手レール＋別手ヒット)不足: {rail_plus_hit_count} < {int(th['min_rail_plus_hits'])} 回"
+            f"黄色(both)のど真ん中1点偏重: {yellow_center_dot_pct:.1f}% > {th['max_yellow_center_dot_pct']:.1f}% (左右大弧・レール・チェーンで展開してください)"
+        )
+    if yellow_x_span_cm < th["min_yellow_x_span_cm"]:
+        failures.append(
+            f"黄色(both)の左右スイング幅不足: {yellow_x_span_cm:.1f}cm < {th['min_yellow_x_span_cm']:.1f}cm"
         )
     if pattern_variety_count < th["min_pattern_variety"]:
         missing = [k for k, v in pattern_cats.items() if not v]
         failures.append(
-            f"パターン多様性不足: {pattern_variety_count}/7 < {int(th['min_pattern_variety'])} (欠落: {missing})"
+            f"パターン多様性不足: {pattern_variety_count}/9 < {int(th['min_pattern_variety'])} (欠落: {missing})"
         )
     if music["energy_corr"] is not None and music["energy_corr"] < th["min_energy_corr"]:
         failures.append(f"音楽エネルギー相関不足: r={music['energy_corr']:+.3f} < +{th['min_energy_corr']:.2f}")
@@ -555,16 +641,22 @@ def audit_difficulty(
     stream_ok = 1.0 if th["min_stream_bursts"] <= len(stream_lens) <= th["max_stream_bursts"] else 0.35
     if stream_note_ratio > th["max_stream_note_ratio"]:
         stream_ok *= 0.25
+    special_ok = (
+        0.5 * min(1.0, len(green_notes) / max(1, th["min_green_notes"]))
+        + 0.25 * min(1.0, yellow_x_span_cm / max(1.0, th["min_yellow_x_span_cm"]))
+        + 0.25 * max(0.0, min(1.0, (100.0 - yellow_center_dot_pct) / max(1.0, 100.0 - th["max_yellow_center_dot_pct"])))
+    )
     score_parts = [
-        min(1.0, e_val / max(0.1, th["min_energy_corr"] * 1.25)) * 16,
-        min(1.0, on_val / max(50.0, th["min_honest_onset_pct"] * 1.15)) * 18,
+        min(1.0, e_val / max(0.1, th["min_energy_corr"] * 1.25)) * 14,
+        min(1.0, on_val / max(50.0, th["min_honest_onset_pct"] * 1.15)) * 16,
         min(1.0, effective_gesture_eps / max(0.5, th["min_effective_eps"] * 1.15)) * 14,
-        stream_ok * 10,
+        stream_ok * 8,
         min(1.0, ioi_entropy / (th["min_ioi_entropy"] * 1.12)) * 8,
         min(1.0, med_phrase_span_cm / (th["min_phrase_span_cm"] * 1.15)) * 10,
         min(1.0, motion_m_per_min / (th["min_motion_m_per_min"] * 1.15)) * 8,
-        min(1.0, pattern_variety_count / 7.0) * 8,
-        max(0.0, min(1.0, (0.85 - alt_rl) / (0.85 - th["max_alt_rl_ratio"] + 0.05))) * 8,
+        min(1.0, pattern_variety_count / 9.0) * 8,
+        special_ok * 8,
+        max(0.0, min(1.0, (0.85 - alt_rl) / (0.85 - th["max_alt_rl_ratio"] + 0.05))) * 6,
     ]
     hard_penalties = (
         smh_warn_counts.get("spiral_breakdown", 0) * 20
@@ -572,6 +664,7 @@ def audit_difficulty(
         + smh_warn_counts.get("head_area", 0) * 5
         + over_speed_count * 5
         + unsafe_collisions * 15
+        + special_hand_conflicts * 10
         + wall_conflicts * 10
         + (20 if (not has_32nd_in_song and ratio_32nd_pct > 4.0) else 0)
     )
@@ -591,6 +684,7 @@ def audit_difficulty(
             "max_speed_sq_s": round(max_speed, 1),
             "p95_speed_sq_s": round(p95_speed, 1),
             "over_speed_count": over_speed_count,
+            "special_hand_conflicts": special_hand_conflicts,
             "stream_bursts": len(stream_lens),
             "stream_avg_len": round(float(np.mean(stream_lens)), 1) if stream_lens else 0.0,
             "stream_note_ratio_pct": round(stream_note_ratio * 100.0, 1),
@@ -604,7 +698,14 @@ def audit_difficulty(
             "wiper_sway_count": wiper_sways,
             "wide_split_count": wide_split_count,
             "rail_plus_hit_count": rail_plus_hit_count,
-            "pattern_variety": f"{pattern_variety_count}/7",
+            "green_single_notes": len(green_notes),
+            "green_single_rails": green_rails,
+            "green_special_sections": green_special_sections,
+            "yellow_both_notes": len(yellow_notes),
+            "yellow_both_rails": yellow_rails,
+            "yellow_center_dot_pct": round(yellow_center_dot_pct, 1),
+            "yellow_x_span_cm": round(yellow_x_span_cm, 1),
+            "pattern_variety": f"{pattern_variety_count}/9",
             "energy_corr": music["energy_corr"],
             "honest_onset_prec_pct": music["honest_onset_prec_pct"],
             "raw_onset_prec_pct": music["raw_onset_prec_pct"],
@@ -614,7 +715,6 @@ def audit_difficulty(
 
 
 def _check_cross_difficulty_progression(diff_results: dict[str, Any]) -> list[str]:
-    """難易度間の階段構造（Normal < Hard < Expert < Master）が実質アクション密度で崩れていないか検証する。"""
     order = [d for d in ("Easy", "Normal", "Hard", "Expert", "Master") if d in diff_results]
     errs: list[str] = []
     for d1, d2 in zip(order, order[1:]):
@@ -625,9 +725,7 @@ def _check_cross_difficulty_progression(diff_results: dict[str, Any]) -> list[st
         eps1, eps2 = float(m1["effective_gesture_eps"]), float(m2["effective_gesture_eps"])
         nps1, nps2 = float(m1["avg_nps"]), float(m2["avg_nps"])
         if eps2 <= eps1 + 0.18:
-            errs.append(
-                f"難易度階段の破綻(実質EPS逆転/停滞): {d2}({eps2:.2f}) <= {d1}({eps1:.2f}) + 0.18"
-            )
+            errs.append(f"難易度階段の破綻(実質EPS逆転/停滞): {d2}({eps2:.2f}) <= {d1}({eps1:.2f}) + 0.18")
         if nps2 <= nps1 + 0.25:
             errs.append(f"難易度階段の破綻(NPS停滞): {d2}({nps2:.2f}) <= {d1}({nps1:.2f}) + 0.25")
     if "Normal" in diff_results and "Expert" in diff_results:
@@ -639,7 +737,7 @@ def _check_cross_difficulty_progression(diff_results: dict[str, Any]) -> list[st
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="SMH公式物理・実質難易度・連打バランス・音楽完全一致の総合監査")
+    parser = argparse.ArgumentParser(description="SMH公式物理・実質難易度・連打バランス・黄色/緑スペシャル多彩展開・音楽完全一致の総合監査")
     parser.add_argument("chart", type=Path, help="検査対象の .chart.json")
     parser.add_argument("--analysis", type=Path, default=None, help="対応する .analysis.json")
     args = parser.parse_args()
