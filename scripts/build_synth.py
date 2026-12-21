@@ -17,6 +17,9 @@ import numpy as np
 from PIL import Image
 from synth_mapping_helper import synth_format
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verify_synth as verifier
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 VALID_NOTE_TYPES = set(synth_format.NOTE_TYPES)
@@ -63,32 +66,48 @@ def find_ffmpeg_exe() -> str | None:
     return None
 
 
-def convert_to_ogg_bytes(audio_path: Path) -> bytes:
-    """音声ファイルをFFmpegで高品質OGG(Vorbis q6)バイト列に変換する。"""
-    if audio_path.suffix.lower() == ".ogg":
+def convert_to_ogg_bytes(
+    audio_path: Path,
+    trim_start_sec: float = 0.0,
+    trim_end_sec: float | None = None,
+) -> bytes:
+    """音声ファイルを必要に応じて無音カットし、FFmpegで高品質OGG(Vorbis q6)バイト列に変換する。"""
+    if audio_path.suffix.lower() == ".ogg" and trim_start_sec <= 0.0 and trim_end_sec is None:
         return audio_path.read_bytes()
     ffmpeg_exe = find_ffmpeg_exe()
     if not ffmpeg_exe:
         raise RuntimeError("ffmpeg が見つかりません。")
-    proc = subprocess.run(
-        [
-            ffmpeg_exe,
-            "-y",
-            "-i",
-            str(audio_path),
-            "-vn",
-            "-c:a",
-            "libvorbis",
-            "-q:a",
-            "6",
-            "-f",
-            "ogg",
-            "pipe:1",
-        ],
-        capture_output=True,
-        check=True,
-    )
+
+    cmd = [ffmpeg_exe, "-y", "-i", str(audio_path)]
+    if trim_start_sec > 0.0:
+        cmd += ["-ss", f"{trim_start_sec:.6f}"]
+    if trim_end_sec is not None:
+        cmd += ["-to", f"{trim_end_sec:.6f}"]
+    cmd += [
+        "-vn",
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        "6",
+        "-f",
+        "ogg",
+        "pipe:1",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=True)
     return proc.stdout
+
+
+def detect_audio_end_sec(audio_path: Path, threshold_rms: float = 0.006) -> float | None:
+    """末尾の無音開始位置（秒）を検出する。"""
+    import librosa
+
+    y, sr = librosa.load(str(audio_path), sr=22050, mono=True)
+    rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=512)[0]
+    times = librosa.frames_to_time(np.arange(len(rms)), sr=sr, hop_length=512)
+    nz = np.where(rms > threshold_rms)[0]
+    if len(nz) == 0:
+        return None
+    return float(times[nz[-1]])
 
 
 def build_data_container(bpm: float, diff_spec: dict[str, Any]) -> synth_format.DataContainer:
@@ -136,7 +155,14 @@ def build_data_container(bpm: float, diff_spec: dict[str, Any]) -> synth_format.
     return dc
 
 
-def build_synth(chart_path: Path, output_path: Path | None = None) -> Path:
+def build_synth(
+    chart_path: Path,
+    output_path: Path | None = None,
+    *,
+    trim_silence: bool = True,
+    lead_in_sec: float = 1.0,
+    tail_pad_sec: float = 2.0,
+) -> Path:
     chart = json.loads(chart_path.read_text(encoding="utf-8"))
 
     name = str(chart["name"])
@@ -155,7 +181,22 @@ def build_synth(chart_path: Path, output_path: Path | None = None) -> Path:
         crel = Path(chart["cover_path"])
         cover_path = crel if crel.is_absolute() else (REPO_ROOT / crel)
 
-    ogg_bytes = convert_to_ogg_bytes(audio_path)
+    # 冒頭・末尾の無音カット計算
+    # Offset の二重適用リスクを完全に排除するため、音源自体をカットして beatmap.meta.bin の Offset は 0 に統一する。
+    effective_offset_ms = offset_ms
+    trim_start_sec = 0.0
+    trim_end_sec: float | None = None
+    if trim_silence and offset_ms > 0:
+        target_lead = max(0.0, float(lead_in_sec))
+        raw_offset_sec = offset_ms / 1000.0
+        if raw_offset_sec > target_lead:
+            trim_start_sec = raw_offset_sec - target_lead
+            effective_offset_ms = int(round(target_lead * 1000))
+        last_sound_sec = detect_audio_end_sec(audio_path)
+        if last_sound_sec is not None:
+            trim_end_sec = last_sound_sec + max(0.5, float(tail_pad_sec))
+
+    ogg_bytes = convert_to_ogg_bytes(audio_path, trim_start_sec=trim_start_sec, trim_end_sec=trim_end_sec)
     audio_data = synth_format.AudioData.from_raw(ogg_bytes, allow_conversion=False)
 
     difficulties: dict[str, synth_format.DataContainer] = {}
@@ -191,11 +232,10 @@ def build_synth(chart_path: Path, output_path: Path | None = None) -> Path:
         errors={},
         offset_ms=0,
     )
-    if offset_ms > 0:
-        synth_file.change_offset(offset_ms)
-    elif offset_ms < 0:
-        synth_file.offset_everything(delta_s=offset_ms / 1000.0)
-        synth_file.offset_ms = offset_ms
+    # ノート・壁・ブックマークの実時間位置だけをリードイン分シフトし、meta の Offset は 0 のまま保持する
+    if effective_offset_ms != 0:
+        synth_file.offset_everything(delta_s=effective_offset_ms / 1000.0)
+        synth_file.offset_ms = 0
 
     if output_path is None:
         output_path = REPO_ROOT.parent / f"{safe_base}.synth"
@@ -203,74 +243,18 @@ def build_synth(chart_path: Path, output_path: Path | None = None) -> Path:
     return output_path
 
 
-def verify_synth(synth_path: Path, expected_offset_ms: int) -> dict[str, Any]:
-    """生成された.synthを往復読み込みし、パースエラー・オフセット適用・終端はみ出しを検証する。"""
-    loaded = synth_format.SynthFile.from_synth(synth_path)
-    if loaded.errors:
-        raise RuntimeError(f".synth 往復読み込みエラー: {loaded.errors}")
-
-    audio_dur = float(loaded.audio.duration)
-    expected_offset_s = expected_offset_ms / 1000.0
-    issues: list[str] = []
-    summary: dict[str, Any] = {
-        "file": str(synth_path),
-        "bpm": loaded.bpm,
-        "offset_ms": loaded.offset_ms,
-        "audio_duration_sec": round(audio_dur, 3),
-        "difficulties": {},
-    }
-
-    with zipfile.ZipFile(synth_path) as zf:
-        bm = json.loads(zf.read("beatmap.meta.bin").decode("utf-8-sig"))
-
-    for diff_name, dc in loaded.difficulties.items():
-        track = bm["Track"][diff_name]
-        times: list[float] = []
-        for items in track.values():
-            for n in items:
-                t_s = float(n["Position"][2]) / 20.0
-                times.append(t_s)
-                if t_s < expected_offset_s - 0.1:
-                    issues.append(f"[{diff_name}] オフセットより前のノート: {n['Id']} ({t_s:.3f}s < {expected_offset_s:.3f}s)")
-                if t_s > audio_dur:
-                    issues.append(f"[{diff_name}] 音声終端を超えたノート: {n['Id']} ({t_s:.3f}s > {audio_dur:.3f}s)")
-                for seg in n["Segments"] or []:
-                    st = float(seg[2]) / 20.0
-                    if st > audio_dur:
-                        issues.append(f"[{diff_name}] 音声終端を超えたレール節: {n['Id']} ({st:.3f}s > {audio_dur:.3f}s)")
-
-        for wcat in ("Slides", "Crouchs", "Squares", "Triangles"):
-            for w in bm[wcat][diff_name]:
-                wt = float(w["position"][2]) / 20.0
-                if wt < expected_offset_s - 0.1 or wt > audio_dur:
-                    issues.append(f"[{diff_name}] 範囲外の壁: {wcat} ({wt:.3f}s)")
-
-        counts = dc.get_counts()
-        summary["difficulties"][diff_name] = {
-            "first_note_sec": round(min(times), 3) if times else None,
-            "last_note_sec": round(max(times), 3) if times else None,
-            "notes": counts["notes"]["total"],
-            "rails": counts["rails"]["total"],
-            "walls": counts["walls"]["total"],
-        }
-
-    if issues:
-        raise RuntimeError(".synth 自動検証で問題を検出しました:\n  - " + "\n  - ".join(issues[:10]))
-
-    return summary
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="譜面JSONから.synthファイルを生成")
+    parser = argparse.ArgumentParser(description="譜面JSONから.synthファイルを生成・厳密検証")
     parser.add_argument("chart", type=Path, help="入力譜面JSONパス")
     parser.add_argument("-o", "--output", type=Path, default=None, help="出力.synthパス")
+    parser.add_argument("--no-trim", action="store_true", help="無音カットを無効化")
+    parser.add_argument("--lead-in", type=float, default=1.0, help="冒頭に残すリードイン秒数 (既定: 1.0)")
     args = parser.parse_args()
 
-    chart_data = json.loads(args.chart.read_text(encoding="utf-8"))
-    out = build_synth(args.chart, args.output)
-    summary = verify_synth(out, int(chart_data.get("offset_ms", 0)))
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
+    out = build_synth(args.chart, args.output, trim_silence=not args.no_trim, lead_in_sec=args.lead_in)
+    report = verifier.verify_synth_strict(out, require_zero_offset_meta=not args.no_trim)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["passed"] else 1
 
 
 if __name__ == "__main__":
