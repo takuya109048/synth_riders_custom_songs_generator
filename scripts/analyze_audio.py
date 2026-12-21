@@ -10,6 +10,7 @@ from typing import Any
 
 import librosa
 import numpy as np
+from scipy.ndimage import median_filter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ANALYSIS_DIR = REPO_ROOT / "analysis"
@@ -199,8 +200,35 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
             )
         t += 1.0
 
-    # 2. 拍単位の音楽表現タイムライン (beat_features)
-    # オンセットを 1/4拍 (16分) グリッドにマッピング
+    # 2. サブビート(16分)単位の帯域別スペクトルフラックス（サビの爆音下でもドラム/メロディ発音を鮮明分離）
+    def _band_local_flux(y_sig: np.ndarray, fmin: float, fmax: float, bands: list[tuple[float, float]]) -> list[np.ndarray]:
+        S = librosa.feature.melspectrogram(
+            y=y_sig, sr=sample_rate, n_fft=2048, hop_length=hop_length, n_mels=64, fmin=fmin, fmax=fmax
+        )
+        S_max = float(np.max(S)) + 1e-12
+        # 線形寄りの対数圧縮で「静かなイントロの微弱ノイズ過大評価」を防ぎつつ高音圧サビの立ち上がりも維持
+        S_comp = np.log1p(25.0 * (S / S_max))
+        mf = librosa.mel_frequencies(n_mels=64, fmin=fmin, fmax=fmax)
+        out_envs: list[np.ndarray] = []
+        for lo_f, hi_f in bands:
+            bmask = (mf >= lo_f) & (mf <= hi_f)
+            sub_S = S_comp[bmask] if np.any(bmask) else S_comp
+            diff = np.maximum(0.0, np.diff(sub_S, axis=1, prepend=sub_S[:, :1]))
+            raw = np.mean(diff, axis=0)
+            # 約1.4秒の局所中央値でベースラインを引くことでサビの定常音圧に埋もれない立ち上がりを抽出
+            local_base = median_filter(raw, size=45)
+            peaked = np.maximum(0.0, raw - local_base * 0.55)
+            hi = float(np.percentile(peaked, 98.5))
+            out_envs.append(np.clip(peaked / max(hi, 1e-6), 0.0, 1.0))
+        return out_envs
+
+    kick_flux, snare_flux, hat_flux = _band_local_flux(
+        y_perc, 30.0, 10000.0, [(35.0, 165.0), (380.0, 3400.0), (4000.0, 10000.0)]
+    )
+    (melody_flux,) = _band_local_flux(y_harm, 120.0, 4800.0, [(120.0, 4800.0)])
+
+    # 3. 拍単位の音楽表現タイムライン (beat_features)
+    # オンセットを 1/4拍 (16分) グリッドにマッピング（従来全体オンセット＋局所フラックス統合）
     subbeat_onset_map: dict[float, float] = {}
     for ot, os_ in zip(onset_times, onset_strengths):
         b_raw = (float(ot) - offset_sec) / spb
@@ -209,6 +237,43 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         b_snap = round(b_raw * 4.0) / 4.0
         if abs(b_raw - b_snap) <= 0.14:
             subbeat_onset_map[b_snap] = max(subbeat_onset_map.get(b_snap, 0.0), float(os_))
+
+    # 曲全体のリズム解像度プロファイル（実音源に32分裏拍が存在するか自動判定）
+    sub8_counts = {round(i / 8.0, 3): 0 for i in range(8)}
+    for ot, os_ in zip(onset_times, onset_strengths):
+        if float(os_) < 0.22 or float(ot) < offset_sec - 0.1:
+            continue
+        b_raw = (float(ot) - offset_sec) / spb
+        s8 = round((b_raw % 1.0) * 8.0) / 8.0
+        if s8 >= 1.0:
+            s8 = 0.0
+        sub8_counts[round(s8, 3)] = sub8_counts.get(round(s8, 3), 0) + 1
+    tot_s8 = max(1, sum(sub8_counts.values()))
+    off32_cnt = sum(sub8_counts.get(k, 0) for k in (0.125, 0.375, 0.625, 0.875))
+    off16_cnt = sum(sub8_counts.get(k, 0) for k in (0.25, 0.75))
+    off32_ratio = off32_cnt / tot_s8
+    off16_ratio = off16_cnt / tot_s8
+    has_32nd_notes = bool(off32_ratio >= 0.08 and bpm <= 115.0)
+    rhythm_profile: dict[str, Any] = {
+        "recommended_grid": "32nd" if has_32nd_notes else "16th",
+        "has_32nd_notes": has_32nd_notes,
+        "ratio_32nd_offbeat": round(off32_ratio, 3),
+        "ratio_16th_offbeat": round(off16_ratio, 3),
+        "groove_style": (
+            "16th_syncopated"
+            if off16_ratio >= 0.22
+            else ("8th_straight" if sub8_counts.get(0.5, 0) / tot_s8 >= 0.22 else "quarter_driven")
+        ),
+        "sub8_counts": sub8_counts,
+    }
+
+    def _sample_window_max(arr: np.ndarray, t_center: float, half_w: float = 0.052) -> float:
+        wm = (frame_times >= t_center - half_w) & (frame_times <= t_center + half_w)
+        return float(np.max(arr[wm])) if np.any(wm) else 0.0
+
+    def _sample_window_mean(arr: np.ndarray, t_center: float, half_w: float = 0.075) -> float:
+        wm = (frame_times >= t_center - half_w) & (frame_times <= t_center + half_w)
+        return float(np.mean(arr[wm])) if np.any(wm) else 0.0
 
     total_beats = max(0, int((last_sound_sec - offset_sec) / spb) + 1)
     beat_features: list[dict[str, Any]] = []
@@ -228,13 +293,47 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         h_std = float(np.std(harm_n[m]))
         sustain = float(np.clip(h_val * (1.0 - min(1.0, h_std * 2.5)) * (1.0 - 0.35 * p_val), 0.0, 1.0))
 
-        # この拍の中で本当に音が鳴っている16分サブビート (0.0, 0.25, 0.5, 0.75)
+        # この拍の 16分 4スロット (0.0, 0.25, 0.5, 0.75) の実ドラム(kick/snare/hat)＋メロディ発音＆音程
+        sub_events: list[dict[str, Any]] = []
         subs: list[dict[str, float]] = []
+        perc_hits_in_beat = 0
+        perc_flux_sum = 0.0
         for sub in (0.0, 0.25, 0.5, 0.75):
+            ts = bt0 + sub * spb
+            kf = _sample_window_max(kick_flux, ts)
+            sf = _sample_window_max(snare_flux, ts)
+            hf = _sample_window_max(hat_flux, ts)
+            mf_v = _sample_window_max(melody_flux, ts)
+            mh_s = _sample_window_mean(melody_height, ts)
             key = round((b + sub) * 4.0) / 4.0
-            st = subbeat_onset_map.get(key, 0.0)
-            if st >= 0.18:
-                subs.append({"sub": sub, "str": round(st, 3)})
+            global_on = subbeat_onset_map.get(key, 0.0)
+            # 総合発音強度：全体オンセットと局所帯域フラックスの最大値を組み合わせ、サビ爆音下でも実音を逃さない
+            combined_str = max(global_on, kf * 0.92, sf * 0.92, mf_v * 0.85)
+            # 静音時の微小ノイズはエネルギーで減衰
+            if e_val < 0.14:
+                combined_str *= e_val / 0.14
+            perc_peak = max(kf, sf)
+            if perc_peak >= 0.26:
+                perc_hits_in_beat += 1
+            perc_flux_sum += perc_peak
+            sub_events.append(
+                {
+                    "sub": sub,
+                    "kick": round(kf, 3),
+                    "snare": round(sf, 3),
+                    "hat": round(hf, 3),
+                    "melody": round(mf_v, 3),
+                    "pitch": round(mh_s, 3),
+                    "str": round(combined_str, 3),
+                }
+            )
+            if combined_str >= 0.20:
+                subs.append({"sub": sub, "str": round(combined_str, 3)})
+
+        # ドラムフィル度：1拍内にパーカッシブ発音が3〜4スロット密集し、かつ平均立ち上がりが鋭い拍
+        fill_score = float(np.clip((perc_flux_sum / 4.0) * (0.45 + 0.22 * perc_hits_in_beat), 0.0, 1.0))
+        if e_val < 0.25:
+            fill_score *= 0.3
 
         beat_features.append(
             {
@@ -245,10 +344,14 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
                 "percussive": round(p_val, 3),
                 "kick": round(k_val, 3),
                 "snare": round(s_val, 3),
+                "kick_peak": round(max(se["kick"] for se in sub_events), 3),
+                "snare_peak": round(max(se["snare"] for se in sub_events), 3),
                 "melody_h": round(mh_val, 3),
                 "sustain": round(sustain, 3),
+                "fill_score": round(fill_score, 3),
                 "is_quiet": e_val < 0.22,
                 "onsets": subs,
+                "sub_events": sub_events,
             }
         )
 
@@ -317,6 +420,7 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         "last_sound_sec": round(last_sound_sec, 3),
         "grid_hit_pct": grid_est["grid_hit_pct"],
         "bpm_method": grid_est["method"],
+        "rhythm_profile": rhythm_profile,
         "beat_count": int(len(beat_times)),
         "first_beat_sec": round(float(beat_times[0]), 3) if len(beat_times) else 0.0,
         "beats": [round(float(bt), 3) for bt in beat_times],
