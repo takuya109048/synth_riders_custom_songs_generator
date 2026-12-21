@@ -1,7 +1,12 @@
 {
   "source_file": "MONKEY MAJIK OFFICIAL CHANNEL - MONKEY MAJIK - SAKURA【Official Music Video】.mp3",
   "duration_sec": 276.907,
-  "bpm": 117.454,
+  "bpm": 87.0,
+  "librosa_bpm": 117.454,
+  "offset_ms": 8134,
+  "first_sound_sec": 8.104,
+  "grid_hit_pct": 64.9,
+  "bpm_method": "onset_grid_scan",
   "beat_count": 499,
   "first_beat_sec": 8.127,
   "beats": [
@@ -4510,259 +4515,203 @@
   "sections": [
     {
       "bar_start": 1,
-      "start_sec": 8.127,
-      "end_sec": 16.254,
-      "energy": 0.227,
+      "start_sec": 8.134,
+      "end_sec": 19.168,
+      "energy": 0.293,
       "intensity": "low",
-      "onset_count": 40
+      "onset_count": 55
     },
     {
       "bar_start": 5,
-      "start_sec": 16.254,
-      "end_sec": 24.195,
+      "start_sec": 19.168,
+      "end_sec": 30.203,
       "energy": 0.471,
       "intensity": "mid",
-      "onset_count": 40
+      "onset_count": 50
     },
     {
       "bar_start": 9,
-      "start_sec": 24.195,
-      "end_sec": 32.276,
-      "energy": 0.471,
-      "intensity": "mid",
-      "onset_count": 34
-    },
-    {
-      "bar_start": 13,
-      "start_sec": 32.276,
-      "end_sec": 40.217,
-      "energy": 0.539,
-      "intensity": "mid",
-      "onset_count": 30
-    },
-    {
-      "bar_start": 17,
-      "start_sec": 40.217,
-      "end_sec": 48.321,
-      "energy": 0.551,
-      "intensity": "mid",
-      "onset_count": 35
-    },
-    {
-      "bar_start": 21,
-      "start_sec": 48.321,
-      "end_sec": 56.773,
-      "energy": 0.541,
-      "intensity": "mid",
-      "onset_count": 40
-    },
-    {
-      "bar_start": 25,
-      "start_sec": 56.773,
-      "end_sec": 64.877,
-      "energy": 0.608,
-      "intensity": "mid",
-      "onset_count": 31
-    },
-    {
-      "bar_start": 29,
-      "start_sec": 64.877,
-      "end_sec": 73.329,
-      "energy": 0.646,
-      "intensity": "mid",
-      "onset_count": 33
-    },
-    {
-      "bar_start": 33,
-      "start_sec": 73.329,
-      "end_sec": 81.572,
-      "energy": 0.733,
-      "intensity": "high",
-      "onset_count": 18
-    },
-    {
-      "bar_start": 37,
-      "start_sec": 81.572,
-      "end_sec": 90.047,
-      "energy": 0.676,
-      "intensity": "mid",
-      "onset_count": 31
-    },
-    {
-      "bar_start": 41,
-      "start_sec": 90.047,
-      "end_sec": 98.337,
-      "energy": 0.692,
-      "intensity": "mid",
-      "onset_count": 32
-    },
-    {
-      "bar_start": 45,
-      "start_sec": 98.337,
-      "end_sec": 106.417,
-      "energy": 0.514,
-      "intensity": "mid",
-      "onset_count": 26
-    },
-    {
-      "bar_start": 49,
-      "start_sec": 106.417,
-      "end_sec": 114.521,
-      "energy": 0.476,
-      "intensity": "mid",
-      "onset_count": 39
-    },
-    {
-      "bar_start": 53,
-      "start_sec": 114.521,
-      "end_sec": 122.81,
-      "energy": 0.359,
-      "intensity": "low",
-      "onset_count": 30
-    },
-    {
-      "bar_start": 57,
-      "start_sec": 122.81,
-      "end_sec": 131.077,
-      "energy": 0.507,
-      "intensity": "mid",
-      "onset_count": 33
-    },
-    {
-      "bar_start": 61,
-      "start_sec": 131.077,
-      "end_sec": 139.529,
-      "energy": 0.466,
-      "intensity": "mid",
-      "onset_count": 27
-    },
-    {
-      "bar_start": 65,
-      "start_sec": 139.529,
-      "end_sec": 147.632,
-      "energy": 0.671,
-      "intensity": "mid",
-      "onset_count": 32
-    },
-    {
-      "bar_start": 69,
-      "start_sec": 147.632,
-      "end_sec": 155.922,
-      "energy": 0.765,
-      "intensity": "high",
-      "onset_count": 28
-    },
-    {
-      "bar_start": 73,
-      "start_sec": 155.922,
-      "end_sec": 164.188,
-      "energy": 0.691,
-      "intensity": "mid",
-      "onset_count": 35
-    },
-    {
-      "bar_start": 77,
-      "start_sec": 164.188,
-      "end_sec": 172.478,
-      "energy": 0.661,
-      "intensity": "mid",
-      "onset_count": 29
-    },
-    {
-      "bar_start": 81,
-      "start_sec": 172.478,
-      "end_sec": 180.744,
-      "energy": 0.582,
-      "intensity": "mid",
-      "onset_count": 38
-    },
-    {
-      "bar_start": 85,
-      "start_sec": 180.744,
-      "end_sec": 189.173,
-      "energy": 0.65,
-      "intensity": "mid",
-      "onset_count": 33
-    },
-    {
-      "bar_start": 89,
-      "start_sec": 189.173,
-      "end_sec": 197.439,
-      "energy": 0.602,
-      "intensity": "mid",
-      "onset_count": 29
-    },
-    {
-      "bar_start": 93,
-      "start_sec": 197.439,
-      "end_sec": 205.915,
-      "energy": 0.525,
-      "intensity": "mid",
-      "onset_count": 32
-    },
-    {
-      "bar_start": 97,
-      "start_sec": 205.915,
-      "end_sec": 214.367,
-      "energy": 0.699,
-      "intensity": "mid",
-      "onset_count": 30
-    },
-    {
-      "bar_start": 101,
-      "start_sec": 214.367,
-      "end_sec": 222.633,
-      "energy": 0.778,
-      "intensity": "high",
-      "onset_count": 27
-    },
-    {
-      "bar_start": 105,
-      "start_sec": 222.633,
-      "end_sec": 230.899,
-      "energy": 0.757,
-      "intensity": "high",
-      "onset_count": 26
-    },
-    {
-      "bar_start": 109,
-      "start_sec": 230.899,
-      "end_sec": 238.84,
-      "energy": 0.666,
-      "intensity": "mid",
-      "onset_count": 29
-    },
-    {
-      "bar_start": 113,
-      "start_sec": 238.84,
-      "end_sec": 247.107,
-      "energy": 0.516,
-      "intensity": "mid",
-      "onset_count": 34
-    },
-    {
-      "bar_start": 117,
-      "start_sec": 247.107,
-      "end_sec": 255.396,
-      "energy": 0.478,
+      "start_sec": 30.203,
+      "end_sec": 41.237,
+      "energy": 0.517,
       "intensity": "mid",
       "onset_count": 42
     },
     {
-      "bar_start": 121,
-      "start_sec": 255.396,
-      "end_sec": 263.523,
-      "energy": 0.469,
+      "bar_start": 13,
+      "start_sec": 41.237,
+      "end_sec": 52.272,
+      "energy": 0.557,
       "intensity": "mid",
-      "onset_count": 32
+      "onset_count": 50
     },
     {
-      "bar_start": 125,
-      "start_sec": 263.523,
-      "end_sec": 264.522,
-      "energy": 0.345,
+      "bar_start": 17,
+      "start_sec": 52.272,
+      "end_sec": 63.306,
+      "energy": 0.583,
+      "intensity": "mid",
+      "onset_count": 46
+    },
+    {
+      "bar_start": 21,
+      "start_sec": 63.306,
+      "end_sec": 74.341,
+      "energy": 0.636,
+      "intensity": "mid",
+      "onset_count": 42
+    },
+    {
+      "bar_start": 25,
+      "start_sec": 74.341,
+      "end_sec": 85.375,
+      "energy": 0.727,
+      "intensity": "high",
+      "onset_count": 29
+    },
+    {
+      "bar_start": 29,
+      "start_sec": 85.375,
+      "end_sec": 96.41,
+      "energy": 0.674,
+      "intensity": "mid",
+      "onset_count": 45
+    },
+    {
+      "bar_start": 33,
+      "start_sec": 96.41,
+      "end_sec": 107.444,
+      "energy": 0.549,
+      "intensity": "mid",
+      "onset_count": 35
+    },
+    {
+      "bar_start": 37,
+      "start_sec": 107.444,
+      "end_sec": 118.479,
+      "energy": 0.452,
+      "intensity": "mid",
+      "onset_count": 44
+    },
+    {
+      "bar_start": 41,
+      "start_sec": 118.479,
+      "end_sec": 129.513,
+      "energy": 0.424,
+      "intensity": "mid",
+      "onset_count": 49
+    },
+    {
+      "bar_start": 45,
+      "start_sec": 129.513,
+      "end_sec": 140.548,
+      "energy": 0.489,
+      "intensity": "mid",
+      "onset_count": 37
+    },
+    {
+      "bar_start": 49,
+      "start_sec": 140.548,
+      "end_sec": 151.582,
+      "energy": 0.727,
+      "intensity": "high",
+      "onset_count": 40
+    },
+    {
+      "bar_start": 53,
+      "start_sec": 151.582,
+      "end_sec": 162.617,
+      "energy": 0.709,
+      "intensity": "high",
+      "onset_count": 42
+    },
+    {
+      "bar_start": 57,
+      "start_sec": 162.617,
+      "end_sec": 173.651,
+      "energy": 0.661,
+      "intensity": "mid",
+      "onset_count": 43
+    },
+    {
+      "bar_start": 61,
+      "start_sec": 173.651,
+      "end_sec": 184.686,
+      "energy": 0.602,
+      "intensity": "mid",
+      "onset_count": 47
+    },
+    {
+      "bar_start": 65,
+      "start_sec": 184.686,
+      "end_sec": 195.72,
+      "energy": 0.642,
+      "intensity": "mid",
+      "onset_count": 40
+    },
+    {
+      "bar_start": 69,
+      "start_sec": 195.72,
+      "end_sec": 206.755,
+      "energy": 0.531,
+      "intensity": "mid",
+      "onset_count": 43
+    },
+    {
+      "bar_start": 73,
+      "start_sec": 206.755,
+      "end_sec": 217.789,
+      "energy": 0.718,
+      "intensity": "high",
+      "onset_count": 37
+    },
+    {
+      "bar_start": 77,
+      "start_sec": 217.789,
+      "end_sec": 228.824,
+      "energy": 0.769,
+      "intensity": "high",
+      "onset_count": 36
+    },
+    {
+      "bar_start": 81,
+      "start_sec": 228.824,
+      "end_sec": 239.858,
+      "energy": 0.666,
+      "intensity": "mid",
+      "onset_count": 40
+    },
+    {
+      "bar_start": 85,
+      "start_sec": 239.858,
+      "end_sec": 250.893,
+      "energy": 0.504,
+      "intensity": "mid",
+      "onset_count": 47
+    },
+    {
+      "bar_start": 89,
+      "start_sec": 250.893,
+      "end_sec": 261.927,
+      "energy": 0.48,
+      "intensity": "mid",
+      "onset_count": 51
+    },
+    {
+      "bar_start": 93,
+      "start_sec": 261.927,
+      "end_sec": 272.962,
+      "energy": 0.236,
       "intensity": "low",
-      "onset_count": 3
+      "onset_count": 9
+    },
+    {
+      "bar_start": 97,
+      "start_sec": 272.962,
+      "end_sec": 276.907,
+      "energy": 0.0,
+      "intensity": "low",
+      "onset_count": 0
     }
   ],
   "energy_curve": [

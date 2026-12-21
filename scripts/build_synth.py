@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -188,13 +189,75 @@ def build_synth(chart_path: Path, output_path: Path | None = None) -> Path:
         bookmarks=bookmarks,
         difficulties=difficulties,
         errors={},
-        offset_ms=offset_ms,
+        offset_ms=0,
     )
+    if offset_ms > 0:
+        synth_file.change_offset(offset_ms)
+    elif offset_ms < 0:
+        synth_file.offset_everything(delta_s=offset_ms / 1000.0)
+        synth_file.offset_ms = offset_ms
 
     if output_path is None:
         output_path = REPO_ROOT.parent / f"{safe_base}.synth"
     synth_file.save_as(output_path)
     return output_path
+
+
+def verify_synth(synth_path: Path, expected_offset_ms: int) -> dict[str, Any]:
+    """生成された.synthを往復読み込みし、パースエラー・オフセット適用・終端はみ出しを検証する。"""
+    loaded = synth_format.SynthFile.from_synth(synth_path)
+    if loaded.errors:
+        raise RuntimeError(f".synth 往復読み込みエラー: {loaded.errors}")
+
+    audio_dur = float(loaded.audio.duration)
+    expected_offset_s = expected_offset_ms / 1000.0
+    issues: list[str] = []
+    summary: dict[str, Any] = {
+        "file": str(synth_path),
+        "bpm": loaded.bpm,
+        "offset_ms": loaded.offset_ms,
+        "audio_duration_sec": round(audio_dur, 3),
+        "difficulties": {},
+    }
+
+    with zipfile.ZipFile(synth_path) as zf:
+        bm = json.loads(zf.read("beatmap.meta.bin").decode("utf-8-sig"))
+
+    for diff_name, dc in loaded.difficulties.items():
+        track = bm["Track"][diff_name]
+        times: list[float] = []
+        for items in track.values():
+            for n in items:
+                t_s = float(n["Position"][2]) / 20.0
+                times.append(t_s)
+                if t_s < expected_offset_s - 0.1:
+                    issues.append(f"[{diff_name}] オフセットより前のノート: {n['Id']} ({t_s:.3f}s < {expected_offset_s:.3f}s)")
+                if t_s > audio_dur:
+                    issues.append(f"[{diff_name}] 音声終端を超えたノート: {n['Id']} ({t_s:.3f}s > {audio_dur:.3f}s)")
+                for seg in n["Segments"] or []:
+                    st = float(seg[2]) / 20.0
+                    if st > audio_dur:
+                        issues.append(f"[{diff_name}] 音声終端を超えたレール節: {n['Id']} ({st:.3f}s > {audio_dur:.3f}s)")
+
+        for wcat in ("Slides", "Crouchs", "Squares", "Triangles"):
+            for w in bm[wcat][diff_name]:
+                wt = float(w["position"][2]) / 20.0
+                if wt < expected_offset_s - 0.1 or wt > audio_dur:
+                    issues.append(f"[{diff_name}] 範囲外の壁: {wcat} ({wt:.3f}s)")
+
+        counts = dc.get_counts()
+        summary["difficulties"][diff_name] = {
+            "first_note_sec": round(min(times), 3) if times else None,
+            "last_note_sec": round(max(times), 3) if times else None,
+            "notes": counts["notes"]["total"],
+            "rails": counts["rails"]["total"],
+            "walls": counts["walls"]["total"],
+        }
+
+    if issues:
+        raise RuntimeError(".synth 自動検証で問題を検出しました:\n  - " + "\n  - ".join(issues[:10]))
+
+    return summary
 
 
 def main() -> int:
@@ -203,8 +266,10 @@ def main() -> int:
     parser.add_argument("-o", "--output", type=Path, default=None, help="出力.synthパス")
     args = parser.parse_args()
 
+    chart_data = json.loads(args.chart.read_text(encoding="utf-8"))
     out = build_synth(args.chart, args.output)
-    print(f"Generated: {out}")
+    summary = verify_synth(out, int(chart_data.get("offset_ms", 0)))
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
 
