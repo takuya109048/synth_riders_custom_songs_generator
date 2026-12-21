@@ -9,7 +9,7 @@ YouTube の動画から高音質 MP3 をダウンロードし、音源を解析�
 - `charts/` : AI が生成・編集する譜面データ JSON
 - `covers/` : ジャケット画像（任意）
 - `scripts/` : ダウンロード・音源解析・`.synth` パッケージ化スクリプト
-- `./*.synth` : 完成したカスタム曲（そのまま Synth Riders で認識されます、Git 管理外）
+- `../*.synth` : 完成したカスタム曲（1つ上の `CustomSongs/` 直下に出力され、そのまま Synth Riders で認識されます）
 
 ## ワークフロー
 

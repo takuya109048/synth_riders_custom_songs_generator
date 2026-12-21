@@ -1,6 +1,6 @@
 # AI 譜面 JSON スキーマ（`charts/*.chart.json`）
 
-`scripts/build_synth.py` は以下の形式の JSON を受け取り、バリデーションしたうえで `.synth` ファイルを `CustomSongs/` 直下に生成します。
+`scripts/build_synth.py` は以下の形式の JSON を受け取り、バリデーションしたうえで `.synth` ファイルを親ディレクトリ（`CustomSongs/` 直下）に出力します。
 
 ```json
 {

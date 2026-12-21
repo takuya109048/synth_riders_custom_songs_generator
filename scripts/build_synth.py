@@ -192,7 +192,7 @@ def build_synth(chart_path: Path, output_path: Path | None = None) -> Path:
     )
 
     if output_path is None:
-        output_path = REPO_ROOT / f"{safe_base}.synth"
+        output_path = REPO_ROOT.parent / f"{safe_base}.synth"
     synth_file.save_as(output_path)
     return output_path
 
