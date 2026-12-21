@@ -1,0 +1,53 @@
+# AI 譜面 JSON スキーマ（`charts/*.chart.json`）
+
+`scripts/build_synth.py` は以下の形式の JSON を受け取り、バリデーションしたうえで `.synth` ファイルを `CustomSongs/` 直下に生成します。
+
+```json
+{
+  "name": "曲名",
+  "artist": "アーティスト名",
+  "mapper": "AI Mapper",
+  "bpm": 128.0,
+  "offset_ms": 0,
+  "audio_path": "sources/artist - title.mp3",
+  "cover_path": "covers/artist - title.webp",
+  "bookmarks": [
+    { "beat": 0, "name": "Intro" },
+    { "beat": 32, "name": "Chorus" }
+  ],
+  "difficulties": {
+    "Hard": {
+      "notes": [
+        { "type": "right", "beat": 4.0, "x": 2.0, "y": 1.0 },
+        { "type": "left", "beat": 5.0, "x": -2.0, "y": 1.0 },
+        { "type": "single", "beat": 8.0, "x": 0.0, "y": 1.5 },
+        { "type": "both", "beat": 12.0, "x": 0.0, "y": 2.0 },
+        {
+          "type": "right",
+          "beat": 16.0,
+          "x": 2.0,
+          "y": 0.0,
+          "rail": [
+            [2.5, 1.0, 16.5],
+            [1.5, 2.0, 17.5],
+            [0.5, 1.0, 18.0]
+          ]
+        }
+      ],
+      "walls": [
+        { "type": "crouch", "beat": 24.0, "x": 0.0, "y": 0.0, "angle": 0.0 }
+      ]
+    }
+  }
+}
+```
+
+## 主な制約・ルール
+
+- `beat`: BPM 基準の拍（例：`1.0` = 1拍、`0.5` = 8分音符、`0.25` = 16分音符）。
+- `x, y`: Synth Riders のグリッド座標。
+  - 通常プレイしやすい範囲：`x` は `-5.0 〜 +5.0`、`y` は `-3.0 〜 +3.0`（バリデーション上限：`x` ±9.0, `y` ±6.0）。
+- `type` (notes): `"right"` / `"left"` / `"single"` / `"both"`
+- `rail`: 任意。`[x, y, beat]` の配列。`beat` は親ノートの `beat` より厳密に大きく単調増加であること。
+- `type` (walls): `"wall_right"` / `"wall_left"` / `"angle_right"` / `"center"` / `"angle_left"` / `"crouch"` / `"square"` / `"triangle"`
+- `difficulties` キー: `"Easy"` / `"Normal"` / `"Hard"` / `"Expert"` / `"Master"` / `"Custom"`

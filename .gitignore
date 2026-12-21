@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# 音源・生成物（大容量バイナリ）
+sources/*.mp3
+sources/*.m4a
+sources/*.webm
+sources/*.wav
+sources/*.flac
+sources/*.ogg
+sources/*.opus
+*.synth
+*.zip
+
+# 一時ファイル・OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+.env

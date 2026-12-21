@@ -1,0 +1,23 @@
+[project]
+name = "synth-riders-auto-mapper"
+version = "0.1.0"
+description = "YouTube音源を高音質MP3で取得し、AIが譜面を生成してSynth Ridersカスタム曲(.synth)を作成するリポジトリ"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "yt-dlp>=2025.1.0",
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "numpy>=1.26.0",
+    "scipy>=1.13.0",
+    "pillow>=10.4.0",
+    "mutagen>=1.47.0",
+    "synth-mapping-helper>=1.5.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = false
