@@ -31,54 +31,132 @@ def _estimate_grid_bpm_and_offset(
     onset_strengths: np.ndarray,
     first_sound_sec: float,
     librosa_bpm: float,
+    *,
+    y_perc: np.ndarray | None = None,
+    sr: int = 22050,
+    hop_length: int = 512,
+    duration_sec: float = 0.0,
+    bpm_override: float | None = None,
+    tempo_mode: str = "auto",
 ) -> dict[str, Any]:
-    """強オンセットのグリッド一致率スキャンで定数BPMと先頭拍オフセットを推定する。"""
+    """強オンセットのグリッド一致率スキャンで定数BPMと先頭拍オフセットを推定する（倍テン自動判定対応）。"""
     strong = onset_times[onset_strengths >= 0.25]
     if len(strong) < 20:
+        fallback_bpm = float(bpm_override) if bpm_override else librosa_bpm
         return {
-            "bpm": round(librosa_bpm, 3),
+            "bpm": round(fallback_bpm, 3),
             "offset_ms": int(round(first_sound_sec * 1000)),
             "grid_hit_pct": 0.0,
-            "method": "librosa_fallback",
+            "method": "manual_override" if bpm_override else "librosa_fallback",
+            "tempo_scaled": False,
         }
 
     tol_sec = 0.045
-    coarse_candidates: list[tuple[float, float]] = []
-    for bpm in np.arange(65.0, 155.1, 0.5):
-        spb = 60.0 / bpm
+    if bpm_override is not None and bpm_override > 0:
+        best_bpm = round(float(bpm_override), 3)
+        spb = 60.0 / best_bpm
         half = spb / 2.0
-        p = strong % half
-        hist, _ = np.histogram(p, bins=24, range=(0.0, half))
-        score = float(np.max(hist)) / len(strong) - (1.0 / 24.0)
-        coarse_candidates.append((score, float(bpm)))
-    coarse_candidates.sort(reverse=True)
+        p = strong % spb
+        hist, edges = np.histogram(p, bins=40, range=(0.0, spb))
+        best_phase = float(edges[int(np.argmax(hist))])
+        err = np.abs(((strong - best_phase + half / 2.0) % half) - half / 2.0)
+        best_hit = float(np.mean(err < tol_sec))
+        method = "manual_override"
+        tempo_scaled = False
+    else:
+        coarse_candidates: list[tuple[float, float]] = []
+        for bpm in np.arange(65.0, 155.1, 0.5):
+            spb = 60.0 / bpm
+            half = spb / 2.0
+            p = strong % half
+            hist, _ = np.histogram(p, bins=24, range=(0.0, half))
+            score = float(np.max(hist)) / len(strong) - (1.0 / 24.0)
+            coarse_candidates.append((score, float(bpm)))
+        coarse_candidates.sort(reverse=True)
 
-    top_seeds = [bpm for _, bpm in coarse_candidates[:8]]
-    best_score = -1.0
-    best_hit = 0.0
-    best_bpm = librosa_bpm
-    best_phase = 0.0
-    checked: set[float] = set()
-    for seed in top_seeds:
-        for bpm in np.arange(max(65.0, seed - 0.6), min(155.0, seed + 0.65), 0.05):
-            rbpm = round(float(bpm), 2)
-            if rbpm in checked:
-                continue
-            checked.add(rbpm)
-            spb = 60.0 / rbpm
+        top_seeds = [bpm for _, bpm in coarse_candidates[:8]]
+        best_score = -1.0
+        best_hit = 0.0
+        best_bpm = librosa_bpm
+        best_phase = 0.0
+        checked: set[float] = set()
+        for seed in top_seeds:
+            for bpm in np.arange(max(65.0, seed - 0.6), min(155.0, seed + 0.65), 0.05):
+                rbpm = round(float(bpm), 2)
+                if rbpm in checked:
+                    continue
+                checked.add(rbpm)
+                spb = 60.0 / rbpm
+                half = spb / 2.0
+                p = strong % spb
+                hist, edges = np.histogram(p, bins=40, range=(0.0, spb))
+                ph = float(edges[int(np.argmax(hist))])
+                err = np.abs(((strong - ph + half / 2.0) % half) - half / 2.0)
+                hit = float(np.mean(err < tol_sec))
+                expected = min(1.0, (2.0 * tol_sec) / half)
+                excess = hit - expected
+                if excess > best_score:
+                    best_score = excess
+                    best_hit = hit
+                    best_bpm = rbpm
+                    best_phase = ph
+
+        method = "onset_grid_scan"
+        tempo_scaled = False
+
+        # 倍テン（130〜210 BPM）自動判定：高速ロック・アニソン・アップテンポ曲の半減誤検出を解消
+        if tempo_mode == "double" and best_bpm <= 115.0:
+            best_bpm = round(best_bpm * 2.0, 3)
+            tempo_scaled = True
+            method = "onset_grid_scan_double_forced"
+        elif tempo_mode == "half" and best_bpm >= 120.0:
+            best_bpm = round(best_bpm / 2.0, 3)
+            tempo_scaled = True
+            method = "onset_grid_scan_half_forced"
+        elif tempo_mode == "auto" and best_bpm <= 105.0:
+            dbl_bpm = best_bpm * 2.0
+            spb_base = 60.0 / best_bpm
+            # 1) base_bpm の表拍(0.0) vs 裏拍(0.5) の強オンセット比率
+            rel_phase = ((strong - best_phase) / spb_base) % 1.0
+            c_on = int(np.sum((rel_phase < 0.14) | (rel_phase > 0.86)))
+            c_half = int(np.sum(np.abs(rel_phase - 0.5) < 0.14))
+            off8_balance = min(c_on, c_half) / max(1, max(c_on, c_half))
+            eff_dur = max(10.0, duration_sec if duration_sec > 0 else float(strong[-1] - strong[0]))
+            strong_ops = len(strong) / eff_dur
+
+            # 2) パーカッシブ成分のテンポグラム優勢度（base_bpm vs 2*base_bpm）とドラム発音密度
+            tg_ratio = 0.0
+            perc_ops = strong_ops
+            if y_perc is not None and len(y_perc) > sr * 5:
+                oenv_p = librosa.onset.onset_strength(y=y_perc, sr=sr, hop_length=hop_length)
+                tg = librosa.feature.tempogram(onset_envelope=oenv_p, sr=sr, hop_length=hop_length)
+                tg_bpms = librosa.tempo_frequencies(tg.shape[0], sr=sr, hop_length=hop_length)
+                tg_mean = np.mean(tg, axis=1)
+                m_base = (tg_bpms >= best_bpm * 0.94) & (tg_bpms <= best_bpm * 1.06)
+                m_dbl = (tg_bpms >= dbl_bpm * 0.94) & (tg_bpms <= dbl_bpm * 1.06)
+                v_base = float(np.max(tg_mean[m_base])) if np.any(m_base) else 1e-6
+                v_dbl = float(np.max(tg_mean[m_dbl])) if np.any(m_dbl) else 0.0
+                tg_ratio = v_dbl / max(v_base, 1e-6)
+                p_frames = librosa.onset.onset_detect(
+                    onset_envelope=oenv_p, sr=sr, hop_length=hop_length, backtrack=False
+                )
+                perc_ops = len(p_frames) / eff_dur
+
+            if (tg_ratio >= 0.94 and off8_balance >= 0.58 and perc_ops >= 2.8) or (
+                tg_ratio >= 1.06 and off8_balance >= 0.45 and perc_ops >= 2.4
+            ):
+                best_bpm = round(dbl_bpm, 3)
+                tempo_scaled = True
+                method = "onset_grid_scan_double_auto"
+
+        if tempo_scaled:
+            spb = 60.0 / best_bpm
             half = spb / 2.0
             p = strong % spb
             hist, edges = np.histogram(p, bins=40, range=(0.0, spb))
-            ph = float(edges[int(np.argmax(hist))])
-            err = np.abs(((strong - ph + half / 2.0) % half) - half / 2.0)
-            hit = float(np.mean(err < tol_sec))
-            expected = min(1.0, (2.0 * tol_sec) / half)
-            excess = hit - expected
-            if excess > best_score:
-                best_score = excess
-                best_hit = hit
-                best_bpm = rbpm
-                best_phase = ph
+            best_phase = float(edges[int(np.argmax(hist))])
+            err = np.abs(((strong - best_phase + half / 2.0) % half) - half / 2.0)
+            best_hit = float(np.mean(err < tol_sec))
 
     spb = 60.0 / best_bpm
     strong_tight = onset_times[onset_strengths >= 0.35]
@@ -106,11 +184,19 @@ def _estimate_grid_bpm_and_offset(
         "bpm": round(best_bpm, 3),
         "offset_ms": int(round(offset_sec * 1000)),
         "grid_hit_pct": round(best_hit * 100.0, 1),
-        "method": "onset_grid_scan",
+        "method": method,
+        "tempo_scaled": tempo_scaled,
     }
 
 
-def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 22050) -> dict[str, Any]:
+def analyze_audio(
+    audio_path: Path,
+    output_path: Path | None = None,
+    sr: int = 22050,
+    *,
+    bpm_override: float | None = None,
+    tempo_mode: str = "auto",
+) -> dict[str, Any]:
     """BPM・オフセットに加え、HPSS分離(メロディ/ドラム)・メロディ高低・サステイン・拍単位表現を抽出する。"""
     if not audio_path.is_file():
         raise FileNotFoundError(f"音源ファイルが見つかりません: {audio_path}")
@@ -146,14 +232,19 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
     frame_times = librosa.frames_to_time(np.arange(stft_all.shape[1]), sr=sample_rate, hop_length=hop_length)
 
     low_mask = (freqs >= 20) & (freqs < 250)
+    bass_mask = (freqs >= 45) & (freqs < 230)
     kick_mask = (freqs >= 35) & (freqs < 160)
     mid_mask = (freqs >= 250) & (freqs < 2500)
+    vocal_mask = (freqs >= 300) & (freqs < 3200)
     snare_mask = (freqs >= 1200) & (freqs < 6500)
     high_mask = freqs >= 2500
 
     rms = librosa.feature.rms(S=stft_all, frame_length=2048, hop_length=hop_length)[0]
     rms_harm = librosa.feature.rms(S=stft_harm, frame_length=2048, hop_length=hop_length)[0]
     rms_perc = librosa.feature.rms(S=stft_perc, frame_length=2048, hop_length=hop_length)[0]
+    chroma_harm = librosa.feature.chroma_stft(S=stft_harm**2, sr=sample_rate)
+    mel_all = librosa.feature.melspectrogram(S=stft_all**2, sr=sample_rate, n_mels=24)
+    mel_log = np.log1p(10.0 * mel_all / (float(np.max(mel_all)) + 1e-12))
 
     # 最初の有音位置と終端有音位置
     sound_thresh = max(0.01, float(np.max(rms)) * 0.03)
@@ -161,7 +252,18 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
     first_sound_sec = float(frame_times[sound_idx[0]]) if len(sound_idx) else 0.0
     last_sound_sec = float(frame_times[sound_idx[-1]]) if len(sound_idx) else duration
 
-    grid_est = _estimate_grid_bpm_and_offset(onset_times, onset_strengths, first_sound_sec, librosa_bpm)
+    grid_est = _estimate_grid_bpm_and_offset(
+        onset_times,
+        onset_strengths,
+        first_sound_sec,
+        librosa_bpm,
+        y_perc=y_perc,
+        sr=sample_rate,
+        hop_length=hop_length,
+        duration_sec=max(1.0, last_sound_sec - first_sound_sec),
+        bpm_override=bpm_override,
+        tempo_mode=tempo_mode,
+    )
     bpm = float(grid_est["bpm"])
     offset_ms = int(grid_est["offset_ms"])
     offset_sec = offset_ms / 1000.0
@@ -172,10 +274,14 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
     harm_n = _normalize(rms_harm)
     perc_n = _normalize(rms_perc)
     low_n = _normalize(np.mean(stft_all[low_mask], axis=0))
+    bass_n = _normalize(np.mean(stft_harm[bass_mask], axis=0))
     mid_n = _normalize(np.mean(stft_all[mid_mask], axis=0))
+    vocal_n = _normalize(np.mean(stft_harm[vocal_mask], axis=0))
     high_n = _normalize(np.mean(stft_all[high_mask], axis=0))
     kick_n = _normalize(np.mean(stft_perc[kick_mask], axis=0))
     snare_n = _normalize(np.mean(stft_perc[snare_mask], axis=0))
+    brightness_raw = np.sum(stft_all[high_mask], axis=0) / (np.sum(stft_all, axis=0) + 1e-9)
+    brightness_n = _normalize(brightness_raw)
 
     # メロディの高さ輪郭（ハーモニック成分のスペクトル重心: ボーカル/ギターの上下を反映）
     centroid = librosa.feature.spectral_centroid(S=stft_harm, sr=sample_rate)[0]
@@ -271,7 +377,9 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         "sub8_counts": sub8_counts,
     }
 
-    def _sample_window_max(arr: np.ndarray, t_center: float, half_w: float = 0.052) -> float:
+    flux_half_w = min(0.052, max(0.028, spb * 0.14))
+
+    def _sample_window_max(arr: np.ndarray, t_center: float, half_w: float = flux_half_w) -> float:
         wm = (frame_times >= t_center - half_w) & (frame_times <= t_center + half_w)
         return float(np.max(arr[wm])) if np.any(wm) else 0.0
 
@@ -290,6 +398,9 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         e_val = float(np.mean(rms_n[m]))
         h_val = float(np.mean(harm_n[m]))
         p_val = float(np.mean(perc_n[m]))
+        b_val = float(np.mean(bass_n[m]))
+        v_val = float(np.mean(vocal_n[m]))
+        br_val = float(np.mean(brightness_n[m]))
         k_val = float(np.max(kick_n[m]))
         s_val = float(np.max(snare_n[m]))
         mh_val = float(np.mean(melody_height[m]))
@@ -338,6 +449,7 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         fill_score = float(np.clip((perc_flux_sum / 4.0) * (0.45 + 0.22 * perc_hits_in_beat), 0.0, 1.0))
         if e_val < 0.25:
             fill_score *= 0.3
+        drum_active = float(np.clip(0.55 * p_val + 0.45 * max(max(se["kick"] for se in sub_events), max(se["snare"] for se in sub_events)), 0.0, 1.0))
 
         beat_features.append(
             {
@@ -346,6 +458,10 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
                 "energy": round(e_val, 3),
                 "harmonic": round(h_val, 3),
                 "percussive": round(p_val, 3),
+                "bass": round(b_val, 3),
+                "vocal": round(v_val, 3),
+                "brightness": round(br_val, 3),
+                "drum_active": round(drum_active, 3),
                 "kick": round(k_val, 3),
                 "snare": round(s_val, 3),
                 "kick_peak": round(max(se["kick"] for se in sub_events), 3),
@@ -354,33 +470,137 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
                 "sustain": round(sustain, 3),
                 "fill_score": round(fill_score, 3),
                 "is_quiet": e_val < 0.22,
+                "is_break": False,
+                "tension": 0.0,
+                "release": 0.0,
                 "onsets": subs,
                 "sub_events": sub_events,
             }
         )
 
-    # 3. 4小節(16ビート)単位のセクション特徴＆音楽ロール自動推定
-    sections: list[dict[str, Any]] = []
-    sec_energies: list[float] = []
+    # 3. 小節単位の自己類似行列(SSM)・チェッカーボードノベルティによる実楽曲構造セグメンテーション
+    n_bars = max(1, total_beats // 4)
+    bf_by_beat = {bf["beat"]: bf for bf in beat_features}
+    bar_chroma = np.zeros((n_bars, 12), dtype=float)
+    bar_mel = np.zeros((n_bars, 24), dtype=float)
+    bar_stats = np.zeros((n_bars, 6), dtype=float)  # energy, drum, bass, vocal, bright, sustain
+
+    for bar_i in range(n_bars):
+        b0 = bar_i * 4
+        b1 = min(total_beats, b0 + 4)
+        t0_b = offset_sec + b0 * spb
+        t1_b = offset_sec + b1 * spb
+        fm = (frame_times >= t0_b) & (frame_times < t1_b)
+        if np.any(fm):
+            cv = np.mean(chroma_harm[:, fm], axis=1)
+            cv_n = cv / (float(np.linalg.norm(cv)) + 1e-9)
+            bar_chroma[bar_i] = cv_n
+            mv = np.mean(mel_log[:, fm], axis=1)
+            mv_n = mv / (float(np.linalg.norm(mv)) + 1e-9)
+            bar_mel[bar_i] = mv_n
+        chunk = [bf_by_beat[b] for b in range(b0, b1) if b in bf_by_beat]
+        if chunk:
+            bar_stats[bar_i] = [
+                float(np.mean([c["energy"] for c in chunk])),
+                float(np.mean([c["drum_active"] for c in chunk])),
+                float(np.mean([c["bass"] for c in chunk])),
+                float(np.mean([c["vocal"] for c in chunk])),
+                float(np.mean([c["brightness"] for c in chunk])),
+                float(np.mean([c["sustain"] for c in chunk])),
+            ]
+
+    # 自己類似行列（ハーモニック構成 = クロマ 55% ＋ 音色・楽器編成 = メル 45%）
+    ssm_chroma = np.clip(bar_chroma @ bar_chroma.T, 0.0, 1.0)
+    ssm_mel = np.clip(bar_mel @ bar_mel.T, 0.0, 1.0)
+    ssm = 0.55 * ssm_chroma + 0.45 * ssm_mel
+
+    # ガウシアン重み付きチェッカーボードカーネルで構造境界ノベルティを算出
+    kern_half = 4 if bpm >= 148.0 else 3
+    k_size = 2 * kern_half
+    gx = np.linspace(-1.0, 1.0, k_size)
+    g2d = np.exp(-2.0 * (gx[:, None] ** 2 + gx[None, :] ** 2))
+    checker = np.ones((k_size, k_size), dtype=float)
+    checker[:kern_half, kern_half:] = -1.0
+    checker[kern_half:, :kern_half] = -1.0
+    kernel = checker * g2d
+    kernel /= float(np.sum(np.abs(kernel))) + 1e-9
+
+    bar_novelty = np.zeros(n_bars, dtype=float)
+    ssm_pad = np.pad(ssm, kern_half, mode="edge")
+    for i in range(n_bars):
+        patch = ssm_pad[i : i + k_size, i : i + k_size]
+        val = float(np.sum(patch * kernel))
+        # さらに直前2小節 vs 直後2小節のエネルギー・ドラム編成の急変を加味
+        pre_s = bar_stats[max(0, i - 2) : max(1, i)]
+        post_s = bar_stats[i : min(n_bars, i + 2)]
+        stat_jump = float(np.linalg.norm(np.mean(post_s, axis=0) - np.mean(pre_s, axis=0))) if (len(pre_s) and len(post_s)) else 0.0
+        bar_novelty[i] = max(0.0, val) * 1.4 + stat_jump * 0.55
+    bar_novelty = _normalize(bar_novelty, pct_hi=99.0)
+
+    # 楽曲の実際の小節境界を選出（4小節グリッドに穏やかな優先度を置きつつ、変則フレーズ/ブレイクも許容）
+    min_sec_bars = 4
+    pref_sec_bars = 8 if bpm >= 148.0 else 4
+    max_sec_bars = 16 if bpm >= 148.0 else 8
+    boundaries: list[int] = [0]
+    cur = 0
+    while cur + min_sec_bars < n_bars:
+        lo = cur + min_sec_bars
+        hi = min(n_bars, cur + max_sec_bars)
+        if n_bars - cur <= max_sec_bars and (n_bars - cur) <= pref_sec_bars + 2:
+            break
+        best_bar = min(n_bars - min_sec_bars, cur + pref_sec_bars)
+        best_sc = -1e9
+        for cand in range(lo, min(hi + 1, n_bars - min_sec_bars + 1)):
+            nov = float(bar_novelty[cand])
+            # 音楽的な 4小節 / 8小節 フレーズ整合バイアス（ただし強いノベルティ境界なら 6/10/12 小節も選ぶ！）
+            grid_bonus = 0.22 if (cand - cur) % 4 == 0 else (0.08 if (cand - cur) % 2 == 0 else -0.15)
+            len_pen = -0.025 * abs((cand - cur) - pref_sec_bars)
+            sc_cand = nov + grid_bonus + len_pen
+            if sc_cand > best_sc:
+                best_sc = sc_cand
+                best_bar = cand
+        if best_bar <= cur or n_bars - best_bar < min_sec_bars:
+            break
+        boundaries.append(best_bar)
+        cur = best_bar
+    if boundaries[-1] < n_bars:
+        boundaries.append(n_bars)
+
+    # 各セクションの音楽統計＋反復度（曲中で何度も繰り返されるサビらしさ）を算出
     raw_secs: list[dict[str, Any]] = []
-    for bar_start in range(0, max(1, total_beats // 4), 4):
-        b0 = bar_start * 4
-        b1 = min(total_beats, b0 + 16)
-        chunk = [bf for bf in beat_features if b0 <= bf["beat"] < b1]
+    sec_chroma_vecs: list[np.ndarray] = []
+    for s_idx in range(len(boundaries) - 1):
+        bar_s = boundaries[s_idx]
+        bar_e = boundaries[s_idx + 1]
+        b0 = bar_s * 4
+        b1 = min(total_beats, bar_e * 4) if s_idx < len(boundaries) - 2 else total_beats
+        chunk = [bf_by_beat[b] for b in range(b0, b1) if b in bf_by_beat]
         if not chunk:
             continue
         avg_e = float(np.mean([c["energy"] for c in chunk]))
         avg_k = float(np.mean([c["kick"] for c in chunk]))
         avg_h = float(np.mean([c["harmonic"] for c in chunk]))
         avg_p = float(np.mean([c["percussive"] for c in chunk]))
+        avg_b = float(np.mean([c["bass"] for c in chunk]))
+        avg_v = float(np.mean([c["vocal"] for c in chunk]))
+        avg_br = float(np.mean([c["brightness"] for c in chunk]))
+        avg_dr = float(np.mean([c["drum_active"] for c in chunk]))
+        avg_sus = float(np.mean([c["sustain"] for c in chunk]))
         avg_mh = float(np.mean([c["melody_h"] for c in chunk]))
+        # セクション内の前半 vs 後半エネルギー勾配（ビルドアップ／クレッシェンド検出）
+        mid_i = max(1, len(chunk) // 2)
+        e_slope = float(np.mean([c["energy"] for c in chunk[mid_i:]]) - np.mean([c["energy"] for c in chunk[:mid_i]]))
         start_t = offset_sec + b0 * spb
         end_t = min(duration, offset_sec + b1 * spb)
         onset_count = int(np.sum((onset_times >= start_t) & (onset_times < end_t)))
-        sec_energies.append(avg_e)
+        cv = np.mean(bar_chroma[bar_s:bar_e], axis=0)
+        cv = cv / (float(np.linalg.norm(cv)) + 1e-9)
+        sec_chroma_vecs.append(cv)
         raw_secs.append(
             {
-                "bar_start": bar_start + 1,
+                "bar_start": bar_s + 1,
+                "bar_end": bar_e,
+                "bars": bar_e - bar_s,
                 "beat_start": b0,
                 "beat_end": b1,
                 "start_sec": round(start_t, 3),
@@ -389,32 +609,233 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
                 "kick": round(avg_k, 3),
                 "harmonic": round(avg_h, 3),
                 "percussive": round(avg_p, 3),
+                "bass": round(avg_b, 3),
+                "vocal": round(avg_v, 3),
+                "brightness": round(avg_br, 3),
+                "drum_active": round(avg_dr, 3),
+                "sustain": round(avg_sus, 3),
                 "melody_h": round(avg_mh, 3),
+                "energy_slope": round(e_slope, 3),
                 "onset_count": onset_count,
             }
         )
 
-    p75_e = float(np.percentile(sec_energies, 75)) if sec_energies else 0.7
+    # セクション間クロマ反復性（サビは曲中で高類似度で複数回出現する）＋複合サビ度スコア
+    n_s = len(raw_secs)
+    sec_energies = [rs["energy"] for rs in raw_secs]
+    sec_chorus_scores: list[float] = []
+    for i, rs in enumerate(raw_secs):
+        sims = [float(np.dot(sec_chroma_vecs[i], sec_chroma_vecs[j])) for j in range(n_s) if abs(i - j) >= 2]
+        repeat_sim = float(np.max(sims)) if sims else 0.5
+        rs["repeat_sim"] = round(repeat_sim, 3)
+        c_sc = 0.55 * rs["energy"] + 0.18 * rs["brightness"] + 0.15 * rs["drum_active"] + 0.12 * repeat_sim
+        rs["chorus_score"] = round(c_sc, 3)
+        sec_chorus_scores.append(c_sc)
+
+    p72_c = float(np.percentile(sec_chorus_scores, 72)) if sec_chorus_scores else 0.65
+    p70_e = float(np.percentile(sec_energies, 70)) if sec_energies else 0.65
     p30_e = float(np.percentile(sec_energies, 30)) if sec_energies else 0.35
+    e_min = min(sec_energies) if sec_energies else 0.0
+    e_max = max(sec_energies) if sec_energies else 1.0
+
+    # サビ候補の代表クロマを取得（落ちサビ判定に使用）
+    chorus_idxs = [
+        i for i, rs in enumerate(raw_secs)
+        if (rs["chorus_score"] >= p72_c or rs["energy"] >= p70_e) and i > 0
+    ]
+    chorus_proto = (
+        np.mean([sec_chroma_vecs[i] for i in chorus_idxs], axis=0)
+        if chorus_idxs
+        else np.zeros(12, dtype=float)
+    )
+    if float(np.linalg.norm(chorus_proto)) > 1e-6:
+        chorus_proto = chorus_proto / float(np.linalg.norm(chorus_proto))
+
+    sections: list[dict[str, Any]] = []
     for idx, rs in enumerate(raw_secs):
         e = rs["energy"]
-        if idx == 0 and e < p75_e:
-            role, intensity = "intro", "low"
-        elif idx >= len(raw_secs) - 2 and e < min(0.52, p30_e * 1.15):
-            role, intensity = "outro", "low"
-        elif idx == len(raw_secs) - 1 and e < p75_e:
-            role, intensity = "outro", "mid"
-        elif e >= p75_e:
-            role, intensity = "chorus", "high"
-        elif rs["kick"] < 0.30 and e < p75_e:
-            role, intensity = "break", "low"
-        elif idx + 1 < len(raw_secs) and raw_secs[idx + 1]["energy"] >= p75_e and e < p75_e:
-            role, intensity = "pre_chorus", "mid"
+        rel_e = float(np.clip((e - e_min) / max(0.08, e_max - e_min), 0.0, 1.0))
+        rs["energy_level"] = round(rel_e, 3)
+        sim_to_chorus = float(np.dot(sec_chroma_vecs[idx], chorus_proto)) if chorus_idxs else 0.0
+
+        is_last = idx == n_s - 1
+        is_near_end = idx >= n_s - 2
+        if idx == 0 and (e < p70_e or rs["bars"] <= 8):
+            role = "intro"
+        elif is_last and (e < p70_e or rs["energy_slope"] < -0.05):
+            role = "outro"
+        elif is_near_end and e < min(0.50, p30_e * 1.15):
+            role = "outro"
+        elif (rs["chorus_score"] >= p72_c and e >= p70_e * 0.94) or e >= p70_e:
+            role = "chorus"
+        elif rs["drum_active"] < 0.36 and e < p70_e * 0.90:
+            role = "drop_chorus" if (sim_to_chorus >= 0.86 and idx >= n_s // 2) else "break"
+        elif idx + 1 < n_s and ((raw_secs[idx + 1]["chorus_score"] >= p72_c or raw_secs[idx + 1]["energy"] >= p70_e)):
+            role = "pre_chorus"
+        elif rs["vocal"] < 0.42 and rs["brightness"] >= 0.55 and e >= p30_e * 1.15 and idx > 1:
+            role = "solo"
         else:
-            role, intensity = "verse", "mid"
+            role = "verse"
+
+        # エネルギー強度とロール確定（ドロップ/ビルドアップは全ロール確定後に2パス目で算出）
+        intensity = "high" if rel_e >= 0.68 else ("low" if rel_e <= 0.32 else "mid")
         rs["role"] = role
         rs["intensity"] = intensity
+        rs["outro_intensity"] = ("high" if e >= max(0.52, p30_e * 1.15) else "low") if role == "outro" else None
+        rs["is_final_chorus"] = False
         sections.append(rs)
+
+    for idx, rs in enumerate(sections):
+        role = rs["role"]
+        e = rs["energy"]
+        rs["starts_with_drop"] = bool(
+            idx > 0
+            and role in ("chorus", "solo")
+            and (e - sections[idx - 1]["energy"] >= 0.06 or sections[idx - 1]["role"] in ("pre_chorus", "break", "drop_chorus"))
+        )
+        rs["ends_with_buildup"] = bool(
+            idx + 1 < len(sections)
+            and sections[idx + 1]["role"] == "chorus"
+            and role in ("pre_chorus", "verse", "break", "drop_chorus")
+        )
+
+    # 最後のサビを is_final_chorus としてマーク
+    for rs in reversed(sections):
+        if rs["role"] == "chorus":
+            rs["is_final_chorus"] = True
+            break
+
+    # 4. 拍単位の「溜め(tension)」「解放(release)」「ブレイク(is_break)」曲線を計算
+    n_bf = len(beat_features)
+    bf_e = np.array([bf["energy"] for bf in beat_features], dtype=float)
+    bf_dr = np.array([bf["drum_active"] for bf in beat_features], dtype=float)
+    bf_br = np.array([bf["brightness"] for bf in beat_features], dtype=float)
+    e_med = float(np.median(bf_e)) if n_bf else 0.5
+    dr_p25 = float(np.percentile(bf_dr, 25)) if n_bf else 0.3
+
+    # セクション境界による解放点と溜め区間をマップ
+    drop_beats: set[int] = {s["beat_start"] for s in sections if s["starts_with_drop"]}
+    buildup_ranges: list[tuple[int, int]] = [
+        (max(s["beat_start"], s["beat_end"] - (16 if bpm >= 148.0 else 8)), s["beat_end"])
+        for s in sections
+        if s["ends_with_buildup"]
+    ]
+
+    for i, bf in enumerate(beat_features):
+        b = bf["beat"]
+        # 局所エネルギーの過去4拍平均 vs 未来4拍平均
+        pre4 = float(np.mean(bf_e[max(0, i - 4) : max(1, i)])) if i > 0 else bf_e[i]
+        post4 = float(np.mean(bf_e[i : min(n_bf, i + 4)]))
+        pre2_dr = float(np.mean(bf_dr[max(0, i - 2) : max(1, i)])) if i > 0 else bf_dr[i]
+        # ブレイク検出：ドラムが急に抜けて周囲よりエネルギーが落ちた 1〜4 拍のタメ
+        is_brk = bool(
+            bf["is_quiet"]
+            or (bf["drum_active"] < min(0.32, dr_p25 * 0.9) and bf["energy"] < e_med * 0.82)
+            or (pre4 - bf["energy"] >= 0.16 and bf["drum_active"] < 0.42)
+        )
+        # 溜め度(tension)：ビルドアップ終盤の進行率 ＋ 上昇勾配 ＋ ブレイクの緊張 ＋ フィル度
+        buildup_prog = 0.0
+        for r0, r1 in buildup_ranges:
+            if r0 <= b < r1:
+                buildup_prog = max(buildup_prog, (b - r0 + 1) / max(1.0, float(r1 - r0)))
+        rise_slope = max(0.0, post4 - pre4) * 2.5
+        tens = float(np.clip(0.55 * buildup_prog + 0.25 * rise_slope + 0.25 * bf["fill_score"] + (0.20 if is_brk else 0.0), 0.0, 1.0))
+
+        # 解放度(release)：ドロップ頭 または 急激なエネルギー＋ドラム＋明るさジャンプ
+        e_jump = max(0.0, bf["energy"] - pre4) * 3.0
+        dr_jump = max(0.0, bf["drum_active"] - pre2_dr) * 1.4
+        br_jump = max(0.0, bf["brightness"] - float(np.mean(bf_br[max(0, i - 4) : max(1, i)]))) * 1.5 if i > 0 else 0.0
+        at_drop = any(0 <= b - db <= (3 if bpm >= 148.0 else 1) for db in drop_beats)
+        rel = float(np.clip((0.75 if at_drop else 0.0) + 0.45 * e_jump + 0.25 * dr_jump + 0.20 * br_jump, 0.0, 1.0))
+
+        bf["is_break"] = is_brk
+        bf["tension"] = round(tens, 3)
+        bf["release"] = round(rel, 3)
+        bar_idx = min(n_bars - 1, b // 4)
+        bf["novelty"] = round(float(bar_novelty[bar_idx]), 3)
+
+    # 5. 曲調プロファイル (mood_profile) の自動抽出
+    active_bfs = [bf for bf in beat_features if not bf["is_quiet"]] or beat_features
+    mean_perc = float(np.mean([bf["percussive"] for bf in active_bfs]))
+    mean_harm = float(np.mean([bf["harmonic"] for bf in active_bfs]))
+    mean_bright = float(np.mean([bf["brightness"] for bf in active_bfs]))
+    mean_vocal = float(np.mean([bf["vocal"] for bf in active_bfs]))
+    mean_bass = float(np.mean([bf["bass"] for bf in active_bfs]))
+    mean_sustain = float(np.mean([bf["sustain"] for bf in active_bfs]))
+    mean_drum = float(np.mean([bf["drum_active"] for bf in active_bfs]))
+    e_arr_act = np.array([bf["energy"] for bf in active_bfs], dtype=float)
+    dyn_contrast = float(np.percentile(e_arr_act, 92) - np.percentile(e_arr_act, 15)) if len(e_arr_act) else 0.3
+
+    # 4つ打ち度：4拍周期で毎拍頭 (sub=0.0) にキックが均等に乗っている度合い
+    kick_on_beat = [bf["sub_events"][0]["kick"] for bf in active_bfs]
+    snare_24 = [bf["sub_events"][0]["snare"] for bf in active_bfs if (bf["beat"] % 2 == 1)]
+    kick_by_pos = [
+        float(np.mean([bf["sub_events"][0]["kick"] for bf in active_bfs if bf["beat"] % 4 == p])) if active_bfs else 0.0
+        for p in range(4)
+    ]
+    four_on_floor_score = float(np.clip(min(kick_by_pos) / max(0.15, max(kick_by_pos)) * float(np.mean(kick_on_beat)) * 2.2, 0.0, 1.0))
+    backbeat_rock_score = float(np.clip(float(np.mean(snare_24)) * 1.4 if snare_24 else 0.0, 0.0, 1.0))
+    perc_ratio = mean_perc / max(1e-6, mean_perc + mean_harm)
+    # 高BPM(倍テン)では元の16分裏拍が8分裏拍(sub=0.5)へ写像されるため、テンポ適応の実効シンコペーション度を使う
+    eff_groove_sync = float(
+        np.clip(
+            off16_ratio if bpm < 148.0 else (0.55 * (sub8_counts.get(0.5, 0) / tot_s8) + 0.45 * off16_ratio),
+            0.0,
+            1.0,
+        )
+    )
+
+    # 4大曲調スタイルのソフトスコアを算出（BPM単独ではなく音色・楽器構成・グルーヴの積で判定）
+    fast_rock_drive = float(np.clip((bpm - 132.0) / 48.0, 0.0, 1.0)) * float(np.clip((mean_bright - 0.50) / 0.25, 0.0, 1.0))
+    w_rock = (
+        0.38 * fast_rock_drive
+        + 0.26 * float(np.clip((mean_bright - 0.45) / 0.35, 0.0, 1.0))
+        + 0.22 * float(np.clip((perc_ratio - 0.30) / 0.25, 0.0, 1.0))
+        + 0.14 * backbeat_rock_score
+        - 0.16 * float(np.clip((mean_vocal - 0.42) / 0.20, 0.0, 1.0))
+    )
+    w_groove = (
+        0.28 * float(np.clip(mean_vocal / 0.52, 0.0, 1.0))
+        + 0.26 * float(np.clip(mean_bass / 0.65, 0.0, 1.0))
+        + 0.22 * float(np.clip(eff_groove_sync / 0.24, 0.0, 1.0))
+        + 0.14 * float(np.clip(dyn_contrast / 0.50, 0.0, 1.0))
+        + 0.10 * float(np.clip(mean_sustain / 0.42, 0.0, 1.0))
+        - 0.22 * float(np.clip((mean_bright - 0.60) / 0.20, 0.0, 1.0))
+    )
+    w_4otf = (
+        0.48 * four_on_floor_score
+        + 0.24 * float(np.clip(1.0 - abs(bpm - 126.0) / 26.0, 0.0, 1.0))
+        + 0.16 * float(np.clip((perc_ratio - 0.32) / 0.25, 0.0, 1.0))
+        + 0.12 * mean_bass
+    )
+    w_ballad = (
+        0.38 * float(np.clip(mean_sustain / 0.48, 0.0, 1.0))
+        + 0.30 * float(np.clip((112.0 - bpm) / 40.0, 0.0, 1.0))
+        + 0.20 * float(np.clip(1.0 - perc_ratio * 2.0, 0.0, 1.0))
+        + 0.12 * mean_vocal
+    )
+    raw_weights = {
+        "driving_rock": max(0.05, float(w_rock)),
+        "groove_pop": max(0.05, float(w_groove)),
+        "four_on_floor": max(0.05, float(w_4otf)),
+        "emotional_ballad": max(0.05, float(w_ballad)),
+    }
+    w_sum = sum(raw_weights.values())
+    style_weights = {k: round(v / w_sum, 3) for k, v in raw_weights.items()}
+    primary_style = max(style_weights.items(), key=lambda kv: kv[1])[0]
+
+    mood_profile: dict[str, Any] = {
+        "style": primary_style,
+        "style_weights": style_weights,
+        "percussiveness": round(perc_ratio, 3),
+        "brightness": round(mean_bright, 3),
+        "dynamic_contrast": round(dyn_contrast, 3),
+        "vocal_prominence": round(mean_vocal, 3),
+        "bass_presence": round(mean_bass, 3),
+        "sustain_ratio": round(mean_sustain, 3),
+        "groove_syncopation": round(eff_groove_sync, 3),
+        "four_on_floor_score": round(four_on_floor_score, 3),
+    }
 
     result: dict[str, Any] = {
         "source_file": str(audio_path.name),
@@ -427,6 +848,7 @@ def analyze_audio(audio_path: Path, output_path: Path | None = None, sr: int = 2
         "grid_hit_pct": grid_est["grid_hit_pct"],
         "bpm_method": grid_est["method"],
         "rhythm_profile": rhythm_profile,
+        "mood_profile": mood_profile,
         "beat_count": int(len(beat_times)),
         "first_beat_sec": round(float(beat_times[0]), 3) if len(beat_times) else 0.0,
         "beats": [round(float(bt), 3) for bt in beat_times],
@@ -450,21 +872,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="音源をHPSS解析してAI譜面生成用JSONを出力")
     parser.add_argument("audio", type=Path, help="入力音源ファイル（MP3等）")
     parser.add_argument("-o", "--output", type=Path, default=None, help="出力JSONパス")
+    parser.add_argument("--bpm", type=float, default=None, help="BPMを手動指定（省略時は自動推定）")
+    tempo_grp = parser.add_mutually_exclusive_group()
+    tempo_grp.add_argument("--double-time", action="store_true", help="検出BPMを倍テン解釈で強制固定")
+    tempo_grp.add_argument("--half-time", action="store_true", help="検出BPMを半減解釈で強制固定")
     args = parser.parse_args()
 
-    result = analyze_audio(args.audio, args.output)
+    tempo_mode = "double" if args.double_time else ("half" if args.half_time else "auto")
+    result = analyze_audio(args.audio, args.output, bpm_override=args.bpm, tempo_mode=tempo_mode)
     summary = {
         "source_file": result["source_file"],
         "duration_sec": result["duration_sec"],
         "bpm": result["bpm"],
+        "bpm_method": result["bpm_method"],
         "librosa_bpm": result["librosa_bpm"],
         "offset_ms": result["offset_ms"],
         "first_sound_sec": result["first_sound_sec"],
         "last_sound_sec": result["last_sound_sec"],
         "grid_hit_pct": result["grid_hit_pct"],
+        "mood_profile": result["mood_profile"],
         "beat_features_count": len(result["beat_features"]),
         "section_count": len(result["sections"]),
-        "section_roles": [(s["bar_start"], s["role"], s["energy"]) for s in result["sections"]],
+        "section_roles": [(s["bar_start"], s["bars"], s["role"], s["energy"], s["starts_with_drop"], s["ends_with_buildup"]) for s in result["sections"]],
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
