@@ -935,6 +935,45 @@ def analyze_audio(
         "four_on_floor_score": round(four_on_floor_score, 3),
     }
 
+    # 6. v13: 13種編曲（アレンジ）イベントのハイブリッド検出（音響物理・音楽理論 × InfernoSaber）
+    script_dir = Path(__file__).resolve().parent
+    if str(script_dir) not in sys.path:
+        sys.path.insert(0, str(script_dir))
+    import detect_arrangement as arr_det
+
+    arr_res = arr_det.detect_arrangement_events(
+        audio_path=audio_path,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        beat_features=beat_features,
+        sections=sections,
+        y=y,
+        sr=int(sample_rate),
+        y_harm=y_harm,
+        y_perc=y_perc,
+        chroma_harm=chroma_harm,
+        frame_times=frame_times,
+        use_inferno=True,
+    )
+    arrangement_events = arr_res["events"]
+    arrangement_summary = arr_res["summary"]
+
+    # 転調（key_change）された後半サビも基準サビの motif_group へ正しく紐づけ（転調発展バリエーション！）
+    for ev_kc in arrangement_events:
+        if ev_kc["type"] != "key_change":
+            continue
+        anc_b = ev_kc.get("meta", {}).get("anchor_beat")
+        if anc_b is None:
+            continue
+        anc_sec = next((s for s in sections if abs(int(s["beat_start"]) - int(anc_b)) <= 4), None)
+        tgt_sec = next((s for s in sections if abs(int(s["beat_start"]) - int(round(ev_kc["start_beat"]))) <= 4), None)
+        if anc_sec is not None and tgt_sec is not None and anc_sec is not tgt_sec:
+            tgt_sec["motif_group"] = anc_sec["motif_group"]
+            tgt_sec["motif_anchor_beat"] = int(anc_sec["beat_start"])
+            tgt_sec["motif_occurrence"] = max(2, int(tgt_sec.get("motif_occurrence", 1)))
+            tgt_sec["motif_variation"] = "key_change_evolve"
+            tgt_sec["key_change_semitones"] = int(ev_kc.get("meta", {}).get("semitones", 1))
+
     result: dict[str, Any] = {
         "source_file": str(audio_path.name),
         "duration_sec": round(duration, 3),
@@ -947,6 +986,8 @@ def analyze_audio(
         "bpm_method": grid_est["method"],
         "rhythm_profile": rhythm_profile,
         "mood_profile": mood_profile,
+        "arrangement_summary": arrangement_summary,
+        "arrangement_events": arrangement_events,
         "beat_count": int(len(beat_times)),
         "first_beat_sec": round(float(beat_times[0]), 3) if len(beat_times) else 0.0,
         "beats": [round(float(bt), 3) for bt in beat_times],
@@ -989,6 +1030,7 @@ def main() -> int:
         "last_sound_sec": result["last_sound_sec"],
         "grid_hit_pct": result["grid_hit_pct"],
         "mood_profile": result["mood_profile"],
+        "arrangement_summary": result.get("arrangement_summary", {}),
         "beat_features_count": len(result["beat_features"]),
         "section_count": len(result["sections"]),
         "section_roles": [(s["bar_start"], s["bars"], s["role"], s["energy"], s["starts_with_drop"], s["ends_with_buildup"]) for s in result["sections"]],

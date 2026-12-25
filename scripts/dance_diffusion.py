@@ -221,7 +221,8 @@ class DanceFlowDiT(nn.Module):
         z_audio = torch.zeros_like(audio_feats)
         z_genre = torch.zeros_like(genre_probs)
         prefix_len = int(prefix_x0.shape[1]) if prefix_x0 is not None else 0
-        eps_fix = torch.randn((B, prefix_len, self.motion_dim), device=device) if prefix_len > 0 else None
+        # 初期ノイズ noise_init 由来のプレフィックスノイズをそのまま使い、実行ごとの乱数ブレを完全排除 (100%決定論!)
+        eps_fix = x[:, :prefix_len].clone() if prefix_len > 0 else None
 
         for i in range(steps):
             t_cur = ts[i]

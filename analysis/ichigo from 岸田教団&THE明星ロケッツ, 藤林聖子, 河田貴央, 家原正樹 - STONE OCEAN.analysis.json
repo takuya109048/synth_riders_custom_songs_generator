@@ -42,6 +42,527 @@
     "groove_syncopation": 0.096,
     "four_on_floor_score": 0.608
   },
+  "arrangement_summary": {
+    "key": "E major",
+    "key_confidence": 0.534,
+    "hybrid_inferno": true,
+    "total_events": 27,
+    "primary_and_modifier_events": 18,
+    "counts": {
+      "crescendo": 9,
+      "fill_in": 3,
+      "kime": 6,
+      "break_stop": 2,
+      "riser_sweep": 3,
+      "reverse_cymbal": 2,
+      "buildup": 1,
+      "dominant_motion": 1
+    }
+  },
+  "arrangement_events": [
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 0.0,
+      "end_beat": 16.0,
+      "resolve_beat": 16.0,
+      "start_sec": 1.363,
+      "resolve_sec": 6.696,
+      "confidence": 0.93,
+      "intensity": 0.869,
+      "meta": {
+        "delta_energy": 0.711,
+        "rank_corr": 0.9
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 32.0,
+      "end_beat": 48.0,
+      "resolve_beat": 48.0,
+      "start_sec": 12.03,
+      "resolve_sec": 17.363,
+      "confidence": 0.735,
+      "intensity": 0.842,
+      "meta": {
+        "delta_energy": 0.189,
+        "rank_corr": 0.779
+      },
+      "role": "primary"
+    },
+    {
+      "type": "fill_in",
+      "category": "rhythm_density",
+      "priority": 78,
+      "start_beat": 72.0,
+      "end_beat": 80.0,
+      "resolve_beat": 80.0,
+      "start_sec": 25.363,
+      "resolve_sec": 28.03,
+      "confidence": 0.96,
+      "intensity": 1.0,
+      "meta": {
+        "fill_mean": 0.532,
+        "fill_peak": 1.0,
+        "target_role": "verse"
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 75.0,
+      "end_beat": 77.0,
+      "resolve_beat": 76.5,
+      "start_sec": 26.363,
+      "resolve_sec": 26.863,
+      "confidence": 0.96,
+      "intensity": 0.976,
+      "meta": {
+        "hit_beats": [
+          75.0,
+          76.5
+        ],
+        "hit_count": 2,
+        "near_boundary": true
+      },
+      "role": "primary"
+    },
+    {
+      "type": "break_stop",
+      "category": "subtraction_space",
+      "priority": 90,
+      "start_beat": 102.0,
+      "end_beat": 105.0,
+      "resolve_beat": 105.0,
+      "start_sec": 35.363,
+      "resolve_sec": 36.363,
+      "confidence": 0.98,
+      "intensity": 0.613,
+      "meta": {
+        "stop_beat": 101.0,
+        "valley_beats": 3,
+        "drop_depth": 0.265,
+        "jump_height": 0.33,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 105.0,
+      "end_beat": 109.0,
+      "resolve_beat": 108.5,
+      "start_sec": 36.363,
+      "resolve_sec": 37.53,
+      "confidence": 0.945,
+      "intensity": 0.9,
+      "meta": {
+        "hit_beats": [
+          105.0,
+          107.0,
+          108.5
+        ],
+        "hit_count": 3,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 134.0,
+      "end_beat": 138.5,
+      "resolve_beat": 138.0,
+      "start_sec": 46.03,
+      "resolve_sec": 47.363,
+      "confidence": 0.96,
+      "intensity": 0.881,
+      "meta": {
+        "hit_beats": [
+          134.0,
+          136.0,
+          138.0
+        ],
+        "hit_count": 3,
+        "near_boundary": true
+      },
+      "role": "primary"
+    },
+    {
+      "type": "riser_sweep",
+      "category": "sfx_timbre",
+      "priority": 74,
+      "start_beat": 152.0,
+      "end_beat": 160.0,
+      "resolve_beat": 160.0,
+      "start_sec": 52.03,
+      "resolve_sec": 54.696,
+      "confidence": 0.81,
+      "intensity": 0.067,
+      "meta": {
+        "centroid_ratio": 1.332,
+        "rank_corr": 0.833,
+        "beats": 8
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 152.0,
+      "end_beat": 168.0,
+      "resolve_beat": 168.0,
+      "start_sec": 52.03,
+      "resolve_sec": 57.363,
+      "confidence": 0.93,
+      "intensity": 0.77,
+      "meta": {
+        "delta_energy": 0.657,
+        "rank_corr": 0.962
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "reverse_cymbal",
+      "category": "sfx_timbre",
+      "priority": 86,
+      "start_beat": 157.0,
+      "end_beat": 160.0,
+      "resolve_beat": 160.0,
+      "start_sec": 53.696,
+      "resolve_sec": 54.696,
+      "confidence": 0.96,
+      "intensity": 1.0,
+      "meta": {
+        "high_band_ratio": 3.69,
+        "exp_corr": 0.872,
+        "span_beats": 3.0
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 224.0,
+      "end_beat": 240.0,
+      "resolve_beat": 240.0,
+      "start_sec": 76.03,
+      "resolve_sec": 81.363,
+      "confidence": 0.93,
+      "intensity": 0.929,
+      "meta": {
+        "delta_energy": 0.375,
+        "rank_corr": 0.959
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 244.0,
+      "end_beat": 260.0,
+      "resolve_beat": 260.0,
+      "start_sec": 82.696,
+      "resolve_sec": 88.03,
+      "confidence": 0.93,
+      "intensity": 0.686,
+      "meta": {
+        "delta_energy": 0.511,
+        "rank_corr": 0.938
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "break_stop",
+      "category": "subtraction_space",
+      "priority": 90,
+      "start_beat": 245.0,
+      "end_beat": 251.0,
+      "resolve_beat": 251.0,
+      "start_sec": 83.03,
+      "resolve_sec": 85.03,
+      "confidence": 0.98,
+      "intensity": 0.71,
+      "meta": {
+        "stop_beat": 244.0,
+        "valley_beats": 6,
+        "drop_depth": 0.631,
+        "jump_height": 0.63,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 293.0,
+      "end_beat": 295.5,
+      "resolve_beat": 295.0,
+      "start_sec": 99.03,
+      "resolve_sec": 99.696,
+      "confidence": 0.96,
+      "intensity": 0.873,
+      "meta": {
+        "hit_beats": [
+          293.0,
+          295.0
+        ],
+        "hit_count": 2,
+        "near_boundary": true
+      },
+      "role": "primary"
+    },
+    {
+      "type": "fill_in",
+      "category": "rhythm_density",
+      "priority": 78,
+      "start_beat": 348.0,
+      "end_beat": 356.0,
+      "resolve_beat": 356.0,
+      "start_sec": 117.363,
+      "resolve_sec": 120.03,
+      "confidence": 0.841,
+      "intensity": 0.74,
+      "meta": {
+        "fill_mean": 0.436,
+        "fill_peak": 0.673,
+        "target_role": "pre_chorus"
+      },
+      "role": "primary"
+    },
+    {
+      "type": "buildup",
+      "category": "rhythm_density",
+      "priority": 68,
+      "start_beat": 356.0,
+      "end_beat": 372.0,
+      "resolve_beat": 372.0,
+      "start_sec": 120.03,
+      "resolve_sec": 125.363,
+      "confidence": 0.96,
+      "intensity": 0.134,
+      "meta": {
+        "energy_rise": 0.167,
+        "density_accel": 0.316,
+        "centroid_rise": 0.044
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 364.0,
+      "end_beat": 380.0,
+      "resolve_beat": 380.0,
+      "start_sec": 122.696,
+      "resolve_sec": 128.03,
+      "confidence": 0.93,
+      "intensity": 0.768,
+      "meta": {
+        "delta_energy": 0.588,
+        "rank_corr": 0.879
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "reverse_cymbal",
+      "category": "sfx_timbre",
+      "priority": 86,
+      "start_beat": 369.0,
+      "end_beat": 372.0,
+      "resolve_beat": 372.0,
+      "start_sec": 124.363,
+      "resolve_sec": 125.363,
+      "confidence": 0.96,
+      "intensity": 1.0,
+      "meta": {
+        "high_band_ratio": 3.42,
+        "exp_corr": 0.94,
+        "span_beats": 3.0
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 436.0,
+      "end_beat": 452.0,
+      "resolve_beat": 452.0,
+      "start_sec": 146.696,
+      "resolve_sec": 152.03,
+      "confidence": 0.93,
+      "intensity": 0.736,
+      "meta": {
+        "delta_energy": 0.307,
+        "rank_corr": 0.926
+      },
+      "role": "primary"
+    },
+    {
+      "type": "riser_sweep",
+      "category": "sfx_timbre",
+      "priority": 74,
+      "start_beat": 500.0,
+      "end_beat": 512.0,
+      "resolve_beat": 512.0,
+      "start_sec": 168.03,
+      "resolve_sec": 172.03,
+      "confidence": 0.649,
+      "intensity": 0.893,
+      "meta": {
+        "centroid_ratio": 1.242,
+        "rank_corr": 0.797,
+        "beats": 12
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 508.0,
+      "end_beat": 524.0,
+      "resolve_beat": 524.0,
+      "start_sec": 170.696,
+      "resolve_sec": 176.03,
+      "confidence": 0.836,
+      "intensity": 0.794,
+      "meta": {
+        "delta_energy": 0.236,
+        "rank_corr": 0.826
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 530.0,
+      "end_beat": 531.5,
+      "resolve_beat": 531.0,
+      "start_sec": 178.03,
+      "resolve_sec": 178.363,
+      "confidence": 0.926,
+      "intensity": 0.919,
+      "meta": {
+        "hit_beats": [
+          530.0,
+          531.0
+        ],
+        "hit_count": 2,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 548.0,
+      "end_beat": 564.0,
+      "resolve_beat": 564.0,
+      "start_sec": 184.03,
+      "resolve_sec": 189.363,
+      "confidence": 0.93,
+      "intensity": 0.909,
+      "meta": {
+        "delta_energy": 0.387,
+        "rank_corr": 0.962
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 552.0,
+      "end_beat": 553.5,
+      "resolve_beat": 553.0,
+      "start_sec": 185.363,
+      "resolve_sec": 185.696,
+      "confidence": 0.96,
+      "intensity": 0.96,
+      "meta": {
+        "hit_beats": [
+          552.0,
+          553.0
+        ],
+        "hit_count": 2,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "fill_in",
+      "category": "rhythm_density",
+      "priority": 78,
+      "start_beat": 552.0,
+      "end_beat": 560.0,
+      "resolve_beat": 560.0,
+      "start_sec": 185.363,
+      "resolve_sec": 188.03,
+      "confidence": 0.96,
+      "intensity": 1.0,
+      "meta": {
+        "fill_mean": 0.545,
+        "fill_peak": 1.0,
+        "target_role": "chorus"
+      },
+      "role": "primary"
+    },
+    {
+      "type": "dominant_motion",
+      "category": "pitch_harmony",
+      "priority": 60,
+      "start_beat": 552.0,
+      "end_beat": 560.0,
+      "resolve_beat": 560.0,
+      "start_sec": 185.363,
+      "resolve_sec": 188.03,
+      "confidence": 0.819,
+      "intensity": 0.905,
+      "meta": {
+        "dominant_chord": "B7",
+        "resolve_key": "E major",
+        "v7_sim": 0.668,
+        "resolve_sim": 0.632
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "riser_sweep",
+      "category": "sfx_timbre",
+      "priority": 74,
+      "start_beat": 560.0,
+      "end_beat": 576.0,
+      "resolve_beat": 576.0,
+      "start_sec": 188.03,
+      "resolve_sec": 193.363,
+      "confidence": 0.556,
+      "intensity": 0.716,
+      "meta": {
+        "centroid_ratio": 1.229,
+        "rank_corr": 0.715,
+        "beats": 16
+      },
+      "role": "primary"
+    }
+  ],
   "beat_count": 298,
   "first_beat_sec": 1.347,
   "beats": [

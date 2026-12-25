@@ -42,6 +42,518 @@
     "groove_syncopation": 0.179,
     "four_on_floor_score": 0.257
   },
+  "arrangement_summary": {
+    "key": "F# major",
+    "key_confidence": 0.782,
+    "hybrid_inferno": true,
+    "total_events": 27,
+    "primary_and_modifier_events": 22,
+    "counts": {
+      "pedal_point": 6,
+      "crescendo": 9,
+      "filter_sweep": 2,
+      "kime": 2,
+      "break_stop": 1,
+      "riser_sweep": 2,
+      "fill_in": 3,
+      "dominant_motion": 1,
+      "reverse_cymbal": 1
+    }
+  },
+  "arrangement_events": [
+    {
+      "type": "pedal_point",
+      "category": "pitch_harmony",
+      "priority": 64,
+      "start_beat": 24.0,
+      "end_beat": 32.0,
+      "resolve_beat": 32.0,
+      "start_sec": 16.411,
+      "resolve_sec": 19.169,
+      "confidence": 0.66,
+      "intensity": 0.394,
+      "meta": {
+        "pedal_note": "G#",
+        "release_note": "E",
+        "upper_motion": 0.147,
+        "span_beats": 8
+      },
+      "role": "primary"
+    },
+    {
+      "type": "pedal_point",
+      "category": "pitch_harmony",
+      "priority": 64,
+      "start_beat": 40.0,
+      "end_beat": 48.0,
+      "resolve_beat": 48.0,
+      "start_sec": 21.928,
+      "resolve_sec": 24.687,
+      "confidence": 0.66,
+      "intensity": 0.439,
+      "meta": {
+        "pedal_note": "G#",
+        "release_note": "E",
+        "upper_motion": 0.403,
+        "span_beats": 8
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 68.0,
+      "end_beat": 84.0,
+      "resolve_beat": 84.0,
+      "start_sec": 31.583,
+      "resolve_sec": 37.101,
+      "confidence": 0.93,
+      "intensity": 0.608,
+      "meta": {
+        "delta_energy": 0.266,
+        "rank_corr": 0.921
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "filter_sweep",
+      "category": "sfx_timbre",
+      "priority": 72,
+      "start_beat": 72.0,
+      "end_beat": 80.0,
+      "resolve_beat": 80.0,
+      "start_sec": 32.963,
+      "resolve_sec": 35.721,
+      "confidence": 0.665,
+      "intensity": 0.667,
+      "meta": {
+        "pre_rolloff_hz": 4488.7,
+        "post_rolloff_hz": 5725.0,
+        "open_ratio": 1.275
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 74.0,
+      "end_beat": 76.5,
+      "resolve_beat": 76.0,
+      "start_sec": 33.652,
+      "resolve_sec": 34.342,
+      "confidence": 0.96,
+      "intensity": 0.839,
+      "meta": {
+        "hit_beats": [
+          74.0,
+          76.0
+        ],
+        "hit_count": 2,
+        "near_boundary": true
+      },
+      "role": "primary"
+    },
+    {
+      "type": "break_stop",
+      "category": "subtraction_space",
+      "priority": 90,
+      "start_beat": 127.0,
+      "end_beat": 131.0,
+      "resolve_beat": 131.0,
+      "start_sec": 51.928,
+      "resolve_sec": 53.307,
+      "confidence": 0.98,
+      "intensity": 0.587,
+      "meta": {
+        "stop_beat": 126.0,
+        "valley_beats": 4,
+        "drop_depth": 0.262,
+        "jump_height": 0.37,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "riser_sweep",
+      "category": "sfx_timbre",
+      "priority": 74,
+      "start_beat": 128.0,
+      "end_beat": 144.0,
+      "resolve_beat": 144.0,
+      "start_sec": 52.273,
+      "resolve_sec": 57.79,
+      "confidence": 0.846,
+      "intensity": 0.652,
+      "meta": {
+        "centroid_ratio": 1.242,
+        "rank_corr": 0.962,
+        "beats": 16
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "fill_in",
+      "category": "rhythm_density",
+      "priority": 78,
+      "start_beat": 136.0,
+      "end_beat": 144.0,
+      "resolve_beat": 144.0,
+      "start_sec": 55.032,
+      "resolve_sec": 57.79,
+      "confidence": 0.96,
+      "intensity": 1.0,
+      "meta": {
+        "fill_mean": 0.379,
+        "fill_peak": 1.0,
+        "target_role": "chorus"
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 228.0,
+      "end_beat": 244.0,
+      "resolve_beat": 244.0,
+      "start_sec": 86.756,
+      "resolve_sec": 92.273,
+      "confidence": 0.807,
+      "intensity": 0.777,
+      "meta": {
+        "delta_energy": 0.172,
+        "rank_corr": 0.853
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "dominant_motion",
+      "category": "pitch_harmony",
+      "priority": 60,
+      "start_beat": 232.0,
+      "end_beat": 240.0,
+      "resolve_beat": 240.0,
+      "start_sec": 88.135,
+      "resolve_sec": 90.894,
+      "confidence": 0.706,
+      "intensity": 0.709,
+      "meta": {
+        "dominant_chord": "C#7",
+        "resolve_key": "F# major",
+        "v7_sim": 0.627,
+        "resolve_sim": 0.624
+      },
+      "role": "primary"
+    },
+    {
+      "type": "pedal_point",
+      "category": "pitch_harmony",
+      "priority": 64,
+      "start_beat": 296.0,
+      "end_beat": 304.0,
+      "resolve_beat": 304.0,
+      "start_sec": 110.204,
+      "resolve_sec": 112.963,
+      "confidence": 0.66,
+      "intensity": 0.365,
+      "meta": {
+        "pedal_note": "G#",
+        "release_note": "E",
+        "upper_motion": 0.173,
+        "span_beats": 8
+      },
+      "role": "primary"
+    },
+    {
+      "type": "filter_sweep",
+      "category": "sfx_timbre",
+      "priority": 72,
+      "start_beat": 312.0,
+      "end_beat": 320.0,
+      "resolve_beat": 320.0,
+      "start_sec": 115.721,
+      "resolve_sec": 118.48,
+      "confidence": 0.676,
+      "intensity": 0.048,
+      "meta": {
+        "pre_rolloff_hz": 4652.0,
+        "post_rolloff_hz": 6101.1,
+        "open_ratio": 1.311
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 324.0,
+      "end_beat": 340.0,
+      "resolve_beat": 340.0,
+      "start_sec": 119.859,
+      "resolve_sec": 125.376,
+      "confidence": 0.816,
+      "intensity": 0.524,
+      "meta": {
+        "delta_energy": 0.315,
+        "rank_corr": 0.747
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 368.0,
+      "end_beat": 384.0,
+      "resolve_beat": 384.0,
+      "start_sec": 135.032,
+      "resolve_sec": 140.549,
+      "confidence": 0.93,
+      "intensity": 0.556,
+      "meta": {
+        "delta_energy": 0.31,
+        "rank_corr": 0.985
+      },
+      "role": "primary"
+    },
+    {
+      "type": "pedal_point",
+      "category": "pitch_harmony",
+      "priority": 64,
+      "start_beat": 408.0,
+      "end_beat": 416.0,
+      "resolve_beat": 416.0,
+      "start_sec": 148.825,
+      "resolve_sec": 151.583,
+      "confidence": 0.75,
+      "intensity": 0.885,
+      "meta": {
+        "pedal_note": "F#",
+        "release_note": "E",
+        "upper_motion": 0.107,
+        "span_beats": 8
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 432.0,
+      "end_beat": 448.0,
+      "resolve_beat": 448.0,
+      "start_sec": 157.101,
+      "resolve_sec": 162.618,
+      "confidence": 0.753,
+      "intensity": 0.89,
+      "meta": {
+        "delta_energy": 0.204,
+        "rank_corr": 0.782
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 452.0,
+      "end_beat": 468.0,
+      "resolve_beat": 468.0,
+      "start_sec": 163.997,
+      "resolve_sec": 169.514,
+      "confidence": 0.792,
+      "intensity": 0.833,
+      "meta": {
+        "delta_energy": 0.297,
+        "rank_corr": 0.741
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 548.0,
+      "end_beat": 564.0,
+      "resolve_beat": 564.0,
+      "start_sec": 197.101,
+      "resolve_sec": 202.618,
+      "confidence": 0.93,
+      "intensity": 0.589,
+      "meta": {
+        "delta_energy": 0.421,
+        "rank_corr": 0.776
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 564.0,
+      "end_beat": 580.0,
+      "resolve_beat": 580.0,
+      "start_sec": 202.618,
+      "resolve_sec": 208.135,
+      "confidence": 0.923,
+      "intensity": 0.725,
+      "meta": {
+        "delta_energy": 0.294,
+        "rank_corr": 0.853
+      },
+      "role": "primary"
+    },
+    {
+      "type": "kime",
+      "category": "rhythm_density",
+      "priority": 84,
+      "start_beat": 566.0,
+      "end_beat": 567.5,
+      "resolve_beat": 567.0,
+      "start_sec": 203.307,
+      "resolve_sec": 203.652,
+      "confidence": 0.953,
+      "intensity": 0.944,
+      "meta": {
+        "hit_beats": [
+          566.0,
+          567.0
+        ],
+        "hit_count": 2,
+        "near_boundary": false
+      },
+      "role": "primary"
+    },
+    {
+      "type": "fill_in",
+      "category": "rhythm_density",
+      "priority": 78,
+      "start_beat": 584.0,
+      "end_beat": 592.0,
+      "resolve_beat": 592.0,
+      "start_sec": 209.514,
+      "resolve_sec": 212.273,
+      "confidence": 0.959,
+      "intensity": 0.721,
+      "meta": {
+        "fill_mean": 0.445,
+        "fill_peak": 0.655,
+        "target_role": "chorus"
+      },
+      "role": "primary"
+    },
+    {
+      "type": "fill_in",
+      "category": "rhythm_density",
+      "priority": 78,
+      "start_beat": 616.0,
+      "end_beat": 624.0,
+      "resolve_beat": 624.0,
+      "start_sec": 220.549,
+      "resolve_sec": 223.307,
+      "confidence": 0.96,
+      "intensity": 1.0,
+      "meta": {
+        "fill_mean": 0.586,
+        "fill_peak": 0.909,
+        "target_role": "chorus"
+      },
+      "role": "primary"
+    },
+    {
+      "type": "crescendo",
+      "category": "rhythm_density",
+      "priority": 54,
+      "start_beat": 624.0,
+      "end_beat": 640.0,
+      "resolve_beat": 640.0,
+      "start_sec": 223.307,
+      "resolve_sec": 228.825,
+      "confidence": 0.93,
+      "intensity": 0.891,
+      "meta": {
+        "delta_energy": 0.214,
+        "rank_corr": 0.924
+      },
+      "role": "primary"
+    },
+    {
+      "type": "pedal_point",
+      "category": "pitch_harmony",
+      "priority": 64,
+      "start_beat": 696.0,
+      "end_beat": 704.0,
+      "resolve_beat": 704.0,
+      "start_sec": 248.135,
+      "resolve_sec": 250.894,
+      "confidence": 0.66,
+      "intensity": 0.383,
+      "meta": {
+        "pedal_note": "G#",
+        "release_note": "E",
+        "upper_motion": 0.132,
+        "span_beats": 8
+      },
+      "role": "primary"
+    },
+    {
+      "type": "pedal_point",
+      "category": "pitch_harmony",
+      "priority": 64,
+      "start_beat": 712.0,
+      "end_beat": 720.0,
+      "resolve_beat": 720.0,
+      "start_sec": 253.652,
+      "resolve_sec": 256.411,
+      "confidence": 0.66,
+      "intensity": 0.447,
+      "meta": {
+        "pedal_note": "G#",
+        "release_note": "E",
+        "upper_motion": 0.37,
+        "span_beats": 8
+      },
+      "role": "primary"
+    },
+    {
+      "type": "riser_sweep",
+      "category": "sfx_timbre",
+      "priority": 74,
+      "start_beat": 728.0,
+      "end_beat": 736.0,
+      "resolve_beat": 736.0,
+      "start_sec": 259.169,
+      "resolve_sec": 261.928,
+      "confidence": 0.95,
+      "intensity": 0.391,
+      "meta": {
+        "centroid_ratio": 1.751,
+        "rank_corr": 1.0,
+        "beats": 8
+      },
+      "role": "secondary"
+    },
+    {
+      "type": "reverse_cymbal",
+      "category": "sfx_timbre",
+      "priority": 86,
+      "start_beat": 733.0,
+      "end_beat": 736.0,
+      "resolve_beat": 736.0,
+      "start_sec": 260.894,
+      "resolve_sec": 261.928,
+      "confidence": 0.856,
+      "intensity": 1.0,
+      "meta": {
+        "high_band_ratio": 3.27,
+        "exp_corr": 0.878,
+        "span_beats": 3.0
+      },
+      "role": "primary"
+    }
+  ],
   "beat_count": 498,
   "first_beat_sec": 8.127,
   "beats": [
