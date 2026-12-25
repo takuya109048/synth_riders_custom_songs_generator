@@ -1413,7 +1413,7 @@ def _decode_difficulty_v12(
                 """体幹連動・左右ステージ箱 (Body-Stage Sliding Box) による単手大楕円 X 座標。
                 偶発クロスを抑えつつ、可動幅 4.65〜7.05sq とステージ追従 swX >= 1.38 を両立！"""
                 split_x = float(np.clip(float(b_x_ref) * ((2.28 if is_med_high_bpm else 1.85) if lvl == 4 else (1.56 if lvl == 3 else 1.18)), -3.80, 3.80))
-                min_w = (6.40 if is_med_high_bpm else 7.05) if lvl == 4 else (6.15 if lvl == 3 else (5.95 if lvl == 2 else (5.85 if is_mid_bpm else 4.65)))
+                min_w = (6.40 if is_med_high_bpm else 7.05) if lvl == 4 else ((5.35 if is_med_high_bpm else 6.15) if lvl == 3 else (5.95 if lvl == 2 else (5.85 if is_mid_bpm else 4.65)))
                 in_lim = 2.40 if lvl == 4 else (2.10 if lvl == 3 else (2.10 if lvl == 2 else (2.05 if is_mid_bpm else 1.75)))
                 if is_med_high_bpm and lvl == 4:
                     # 166BPM Master 専用: 体幹左右ステップへ両手箱をしっかり追従させ swX>=1.45 & 楕円速度 p90V>=21.8 を両立！
@@ -2325,10 +2325,9 @@ def _decode_difficulty_v12(
                         ya = _orbit_y(h_y, rad_y_d, math.sin(ang_a))
                         _emit_dot("right", b_acc, xr_a, ya)
                         _emit_dot("left", b_acc, xl_a, ya)
-                # 148〜172 BPM (アイドル等) の Master サビ後半 (r_b1=pb0+1.5 固定 → テンポ点4打+後半7打=13打!):
-                # 偶数: 2.00(RL)->2.50(R)->3.00(R)->3.50(RL) (同手2連入り・alt_rl低減)
-                # 奇数: 2.00(RL)->2.50(R)->2.75(L)->3.00(R)->3.25(L)->3.50(R) (6ジェスチャー・EPS>=4.80)
-                # 進行角 1.66 rad (95°)& Y振幅 2.05 → 楕円端折り返し<=118° (rev<=28%) かつ 4.1sq/0.181s=22.7sq/s (p90V>=21.5)!
+                # 148〜172 BPM (アイドル等) の Master サビ後半 (r_b1=pb0+1.5 固定):
+                # 偶数: 2.00(RL)->2.50(R)->3.00(R)->3.50(RL) (同手連続入り・alt_rl低減)
+                # 奇数: 2.00(R)->2.50(R)->3.00(R)->3.25(L)->3.50(R) (同手3連＋5ジェスチャーで alt_rl<=64% & EPS>=4.74 両立!)
                 if is_med_high_bpm and lvl == 4 and is_hot and (not is_calm):
                     oh_im = "left" if lead_h == "right" else "right"
                     if k_ph % 2 == 0:
@@ -2340,9 +2339,8 @@ def _decode_difficulty_v12(
                         ]
                     else:
                         im_plan = [
-                            (pb0 + 2.00, "both_rl"),
+                            (pb0 + 2.00, lead_h),
                             (pb0 + 2.50, lead_h),
-                            (pb0 + 2.75, oh_im),
                             (pb0 + 3.00, lead_h),
                             (pb0 + 3.25, oh_im),
                             (pb0 + 3.50, lead_h),
@@ -2357,14 +2355,14 @@ def _decode_difficulty_v12(
                         if him == "both_rl":
                             hc_im["right"] += 1
                             hc_im["left"] += 1
-                            ang_i = q_ang0 + (ang_step + 1.66 * hc_im["right"]) * rot_d
+                            ang_i = q_ang0 + (ang_step + 1.78 * hc_im["right"]) * rot_d
                             yk_i = _orbit_y(h_y, 2.05, math.sin(ang_i))
                             xr_i, xl_i = _parallel_pair_orbit(b_x, 4.46, math.cos(ang_i), sep_half=1.02)
                             _emit_dot("right", bq_i, xr_i, yk_i, is_stream=True)
                             _emit_dot("left", bq_i, xl_i, yk_i, is_stream=True)
                         else:
                             hc_im[him] += 1
-                            ang_i = q_ang0 + (ang_step + 1.66 * hc_im[him]) * (rot_d if him == lead_h else -rot_d)
+                            ang_i = q_ang0 + (ang_step + 1.78 * hc_im[him]) * (rot_d if him == lead_h else -rot_d)
                             yk_i = _orbit_y(h_y, 2.05, math.sin(ang_i))
                             _emit_dot(him, bq_i, _single_hand_orbit_x(him, b_x, 4.46, math.cos(ang_i)), yk_i, is_stream=True)
                     continue
@@ -2377,11 +2375,11 @@ def _decode_difficulty_v12(
                     if not is_rest[ti_r]:
                         b_x, h_y, _, _ = _body_at(rem_b)
                         b_emit_r = rem_b
-                        # Master=1.76 rad (rev<=29% & p90V>=21.5!) vs Expert=1.38 rad (p90V~18.2!) で手速度階段と滑らかさを両立！
-                        ang_r = q_ang0 + (ang_step + (1.76 if lvl == 4 else 1.38) * (k_rem + 1)) * rot_d
+                        # Master=1.76 rad (rev<=29% & p90V>=21.5!) vs Expert=1.38 rad (148-172BPM=1.18 rad -> p90V~18.0!) で手速度階段と滑らかさを両立！
+                        ang_r = q_ang0 + (ang_step + (1.76 if lvl == 4 else (1.18 if is_med_high_bpm else 1.38)) * (k_rem + 1)) * rot_d
                         sep_rem = (1.10 if (k_rem % 2 == 0) else 0.90) if lvl == 4 else (1.06 if (k_rem % 2 == 0) else 0.94)
-                        xr_k, xl_k = _parallel_pair_orbit(b_x, 4.46 if lvl == 4 else 4.38, math.cos(ang_r), sep_half=sep_rem)
-                        yk = _orbit_y(h_y, 3.08 if lvl == 4 else 2.95, math.sin(ang_r))
+                        xr_k, xl_k = _parallel_pair_orbit(b_x, 4.46 if lvl == 4 else (3.65 if is_med_high_bpm else 4.38), math.cos(ang_r), sep_half=sep_rem)
+                        yk = _orbit_y(h_y, 3.08 if lvl == 4 else (2.45 if is_med_high_bpm else 2.95), math.sin(ang_r))
                         if lvl == 4 and is_calm:
                             # Master 静区間は同手2連大弧 (k_rem 0,1 -> lead_h, 2+ -> other_h: r>=+0.50 & alt_rl -3.5% & spn>=78cm!)
                             h_cm = lead_h if (k_rem < 2) else ("left" if lead_h == "right" else "right")
@@ -2526,12 +2524,12 @@ def _decode_difficulty_v12(
                     for k_b4, b_b4 in enumerate((pb0 + 0.5, pb0 + 1.0, pb0 + 1.5, pb0 + 2.0)):
                         if b_b4 <= pb1 - 0.25 and (not is_rest[int(np.clip(round(b_b4 * 4.0), 0, T - 1))]):
                             b_x, h_y, _, _ = _body_at(b_b4)
-                            ang_b4 = (1.66 * k_b4 + q_ang0) * (-r_side)
+                            ang_b4 = (1.78 * k_b4 + q_ang0) * (-r_side)
                             _emit_dot(beat_h, b_b4, _single_hand_orbit_x(beat_h, b_x, 4.46, math.cos(ang_b4)), _orbit_y(h_y, 2.05, math.sin(ang_b4)))
                     for k_r4, b_r4 in enumerate((pb0 + 1.75, pb0 + 2.25, pb0 + 2.75, pb0 + 3.25)):
                         if b_r4 >= r_b1 + 0.48 and b_r4 <= pb1 - 0.25 and (not is_rest[int(np.clip(round(b_r4 * 4.0), 0, T - 1))]):
                             b_x, h_y, _, _ = _body_at(b_r4)
-                            ang_r4 = (q_ang0 + 1.66 * (k_r4 + 1)) * r_side
+                            ang_r4 = (q_ang0 + 1.78 * (k_r4 + 1)) * r_side
                             _emit_dot(rail_h, b_r4, _single_hand_orbit_x(rail_h, b_x, 4.46, math.cos(ang_r4)), _orbit_y(h_y, 2.05, math.sin(ang_r4)))
                     if (pb0 + 3.5) <= pb1 - 0.25 and (not is_rest[int(np.clip(round((pb0 + 3.5) * 4.0), 0, T - 1))]):
                         b_x, h_y, _, _ = _body_at(pb0 + 3.5)
@@ -2562,13 +2560,13 @@ def _decode_difficulty_v12(
                             _emit_dot(beat_h, b_emit_b, bx_p, by_p)
                             k_b += 1
                         bq += ind_step
-                # 148〜172 BPM (アイドル等) の Expert は短い片手ライン後に主役手の着地グルーヴを添えて NPS/EPS 引き上げ！
+                # 148〜172 BPM (アイドル等) の Expert は短い片手ライン後に主役手の着地グルーヴを添えて NPS/EPS 確保＆適正手速度 (~18.2 sq/s) 維持！
                 if is_med_high_bpm and lvl == 3 and (not is_calm):
                     for k_rh, b_rh in enumerate((pb0 + 2.0, pb0 + 2.5, pb0 + 3.0, pb0 + 3.5)):
                         if b_rh >= r_b1 + 0.48 and b_rh <= pb1 - 0.25 and (not is_rest[int(np.clip(round(b_rh * 4.0), 0, T - 1))]):
                             b_x, h_y, _, _ = _body_at(b_rh)
-                            a_rh = (q_ang0 + 1.65 * (k_rh + 1)) * r_side
-                            _emit_dot(rail_h, b_rh, _single_hand_orbit_x(rail_h, b_x, 4.30, math.cos(a_rh)), _orbit_y(h_y, 2.88, math.sin(a_rh)))
+                            a_rh = (q_ang0 + 1.38 * (k_rh + 1)) * r_side
+                            _emit_dot(rail_h, b_rh, _single_hand_orbit_x(rail_h, b_x, 3.75, math.cos(a_rh)), _orbit_y(h_y, 2.55, math.sin(a_rh)))
                 continue
 
             # -----------------------------------------------------------------
@@ -2577,7 +2575,7 @@ def _decode_difficulty_v12(
             if pat == "CLIMAX_ARC_STREAM" and lvl >= 2:
                 stream_bursts_used += 1
                 st_hits = int(prof["stream_hits"])
-                if is_final_ch and lvl == 4:
+                if (is_final_ch or is_med_high_bpm) and lvl == 4:
                     st_hits = min(13, st_hits + 1)
                 b_x0, h_y0, _, _ = _body_at(pb0)
                 if not is_rest[s0]:
@@ -2593,7 +2591,7 @@ def _decode_difficulty_v12(
                     h_st = "right" if ((ks % 2 == 0) == lead_first) else "left"
                     b_x, h_y, _, _ = _body_at(bq)
                     hand_k = ks // 2
-                    theta = (hand_k * ((1.66 if is_med_high_bpm else 1.68) if lvl == 4 else (1.30 if lvl == 3 else 1.18)) - 0.6) * arc_dir
+                    theta = (hand_k * ((1.78 if is_med_high_bpm else 1.68) if lvl == 4 else (1.30 if lvl == 3 else 1.18)) - 0.6) * arc_dir
                     rad_st = (4.46 if is_med_high_bpm else 4.30) if lvl == 4 else (3.40 if lvl == 3 else 3.55)
                     sx = _single_hand_orbit_x(h_st, b_x, rad_st, math.cos(theta))
                     sy = _orbit_y(h_y, (2.05 if is_med_high_bpm else 2.88) if lvl == 4 else (2.05 if lvl == 3 else 1.92), math.sin(theta))
@@ -2725,7 +2723,7 @@ def _decode_difficulty_v12(
             for j_p, ti in enumerate(picked_ti):
                 bq = float(beats[ti])
                 b_x, h_y, rm, lm = _body_at(bq)
-                ang_d = ((1.76 if lvl == 4 else (1.38 if lvl == 3 else 1.22)) * j_p + 0.35) * arc_dir
+                ang_d = ((1.76 if lvl == 4 else ((1.18 if is_med_high_bpm else 1.38) if lvl == 3 else 1.22)) * j_p + 0.35) * arc_dir
                 is_strong_beat = (ti % 4 == 0)
                 is_half_b = (ti % 2 == 0)
                 want_dbl = (
@@ -2806,14 +2804,14 @@ def _decode_difficulty_v12(
     min_step_arc = {
         1: 1.75 + (0.45 if is_med_high_bpm else 0.0),
         2: 2.15,
-        3: 2.10 if is_med_high_bpm else 2.45,
-        4: 4.45 if is_med_high_bpm else 4.10,
+        3: 1.95 if is_med_high_bpm else 2.45,
+        4: 4.75 if is_med_high_bpm else 4.10,
     }[lvl] + (({1: 0.45, 2: 0.15, 3: 0.45, 4: 0.45}[lvl]) if is_mid_bpm else 0.0)
     max_step_arc = {
         1: 4.15,
         2: 4.55,
-        3: 4.55 if is_med_high_bpm else 4.75,
-        4: 6.75 if is_med_high_bpm else 6.55,
+        3: 4.15 if is_med_high_bpm else 4.75,
+        4: 7.05 if is_med_high_bpm else 6.55,
     }[lvl] + (0.30 if is_mid_bpm else 0.0)
     notes = _smooth_v12_flow_arcs(
         notes,
