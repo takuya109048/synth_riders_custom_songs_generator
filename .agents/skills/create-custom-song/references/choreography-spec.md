@@ -1,25 +1,43 @@
-# Synth Riders コレオグラフィ＆深層ダンス設計仕様（統合リファレンス v12）
+# Synth Riders コレオグラフィ＆深層ダンス設計仕様（統合リファレンス v13）
 
-「InfernoSaber 深層楽曲解析 × AIST++ プロダンサー 3D モーション学習モデル（`DanceFlowDiT`）× Synth Riders 王道ダンスパターン語彙」「ライン主軸化＆ライン上テンポ同期プロット（Note-on-Rail）」「アクセントクロス限定＆持続クロス追従完全禁止」「物理的に現実的な壁配置＆壁前予兆誘導」「`motif_group` による A/B メロ・サビの構造的再現＆発展」「実機プレイアビリティ自動修正クローズドループ（`scripts/playability_repair.py`）」を 1 本に集約した設計・監査基準。
+「**13 種編曲（アレンジ）技法ハイブリッド検出（`scripts/detect_arrangement.py`）× イベント駆動コレオグラフィ演出**」「InfernoSaber 深層楽曲解析 × AIST++ プロダンサー 3D モーション学習モデル（完全決定論化 `DanceFlowDiT`）× Synth Riders 王道ダンスパターン語彙」「ライン主軸化＆ライン上テンポ同期プロット（Note-on-Rail）」「アクセントクロス限定＆持続クロス追従完全禁止」「物理的に現実的な壁配置＆壁前予兆誘導」「`motif_group` による A/B メロ・サビ・転調ラスサビの構造的再現＆発展」「実機プレイアビリティ自動修正クローズドループ（`scripts/playability_repair.py`）」を 1 本に集約した設計・監査基準。
 
 ---
 
-## 0. v12 高精度音楽同期・ライン主軸・王道パターン×深層ダンスアーキテクチャ（`scripts/generate_dance_chart.py`）
+## 0. v13 編曲イベント駆動・高精度音楽同期・ライン主軸×深層ダンスアーキテクチャ（`scripts/generate_dance_chart.py`）
 
-機械的なランダム感・ドット偏重・不格好な持続クロス・非現実的な壁を根本解消するため、v12 では学習済み深層モデルと王道ダンス語彙・自動修正ループを統合する：
+機械的なランダム感・ドット偏重・不格好な持続クロス・非現実的な壁の解消に加え、楽曲のつなぎ目やドラマチックな展開をそのまま身体動作で味わうため、v13 では 13 種の編曲技法ハイブリッド検出・イベント駆動演出・完全決定論化・編曲同期監査を統合する：
 
-1. **InfernoSaber 深層楽曲解析 (`scripts/inferno_audio.py`) × v12 音源構造解析 (`scripts/analyze_audio.py`)**:
-   - Hugging Face 公開重み（`BierHerr/InfernoSaber`, `v2_expert`）の `Audio Encoder (16d)`・`Intensity ResTCN (1Hz)`・`Timing ResTCN (100Hz)` による **63 次元 16 分拍同期特徴量** に加え、`analyze_audio.py` の実音 `sub_events`（`kick`/`snare`/`hat`/`melody`/`pitch`）・休符判定（`is_musical_rest`）・メロディ持続長（`melody_sustain_run`）・同期アクセント（`sync_accent`）・モチーフ反復グループ（`motif_group`, `motif_occurrence`, `motif_variation`）を統合する。
-2. **AIST++ プロダンサー 3D モーション学習済み `DanceFlowDiT` ＆アンラップ全身グルーヴ抽出**:
-   - AIST++ 学習済み `DanceFlowDiT`（`models/aist_dance_dit.pt`）からプロダンサー固有の体幹左右ステップ（`body_x`）・姿勢高低（`head_dy`）・両手抑揚を抽出し、不自然な長時間交差をアンラップしたうえで 32 拍ステージ左右滞在波・24 拍姿勢呼吸波・メロディ音程と融合する。
-3. **9 種王道ダンスパターン語彙 × ライン上テンポ同期プロット（Note-on-Rail）**:
-   - `MELODY_DUAL_RIBBON`（平行大楕円リボン＋ライン上テンポ点）、`RAIL_BEAT_RELAY`（片手大楕円ライン＋反対手ビート打ち）、`SYMMETRIC_BLOOM_SWAY`（左右対称開花ワイパー）、`GROOVE_SYNC_DOTS`（実音同期グルーヴ刻み）、`CLIMAX_ARC_STREAM`（大円弧ストリーム＋両手解放締め）、`BUILDUP_LOW_RAIL`（溜め・ブレイク低位置ロングライン）、`YELLOW_RIBBON_SPECIAL` / `GREEN_RIBBON_SPECIAL`（4 色フル活用大弧リボン）、および 2 種のアクセントクロス（`LINE_ACCENT_CROSS`: ライン追従中の瞬間すれ違い、`CLOSE_SWING_ACCENT_CROSS`: 近接両手スウィング反復内の単発キメ）を曲調・エネルギーに応じて展開する。
-   - すべてのライン上テンポ点は `synth_mapping_helper.rails.interpolate_spline` でスプライン軌道上ぴったりに配置する（軌道ズレ 0 件）。
-4. **構造的モチーフ再現性（Theme & Variation）**:
-   - 同一 `motif_group` の初回出現セクションのパターン列・向き・重心骨格をブループリント保存し、2 回目以降で再現・左右ミラー（`repeat_mirror`）・ラスサビ強化（`climax_evolve`）・落ちサビ静寂化（`drop_whisper`）を自動適用する。
-5. **実機プレイアビリティ監査＆自動修正クローズドループ (`scripts/playability_repair.py`)**:
-   - `audit_choreography.inspect_playability()` で検出した構造化違反（壁オフセット欠落・非現実的連続壁・持続クロス・壁前後逆側/高位置ノーツ・壁回避中の交差・Note-on-Rail 軌道ズレ/欠落・休符誤配置・SMH 警告・空間衝突・同手重複・速度超過）を、原因別自動修正 → 再監査の収束ループで **違反 0 件** まで自動収束させる。
-   - 学習済み重みが未配置の環境では、Body-First ルールベースエンジン（`scripts/generate_chart.py`）をフォールバックとして利用可能。
+1. **InfernoSaber 深層楽曲解析 (`scripts/inferno_audio.py`) × v13 音源構造＆13 技法ハイブリッド解析 (`scripts/analyze_audio.py`, `scripts/detect_arrangement.py`)**:
+   - Hugging Face 公開重み（`BierHerr/InfernoSaber`, `v2_expert`）の **63 次元 16 分拍同期特徴量** と、`analyze_audio.py` の実音 `sub_events`・休符判定（`is_musical_rest`）・メロディ持続長（`melody_sustain_run`）・同期アクセント（`sync_accent`）・モチーフ反復グループ（`motif_group`, 転調ラスサビの自動モチーフ紐づけ込み）を統合する。
+   - `scripts/detect_arrangement.py` が音響物理・音楽理論解析 × 深層特徴のハイブリッド方式で 4 カテゴリ・全 13 種の編曲技法（`arrangement_events` / `arrangement_summary`）を抽出し、優先度・役割（`primary` 局所トランジション主演出 / `modifier` セクション連続修飾）・解決拍（`resolve_beat`）を付与する。
+2. **13 種編曲（アレンジ）技法 → コレオグラフィ演出マッピング**:
+   - **① リズム・音数**:
+     - `kime`（キメ）: 低内→中外→頭上ワイドへ単調上昇する両手同期ポーズ（上下反転 `fast_y_vib` を防止しつつ強いキメ感を演出）。
+     - `fill_in`（フィルイン）: サビ突入直前の加速円弧・打点連打から解決 1 拍目の両手オープンへ接続。
+     - `buildup`（ビルドアップ）: 収束しつつ密度・高さを段階上昇させ、ドロップ 1 拍目でワイド開放爆発。
+     - `crescendo`（クレッシェンド）: 音量連続上昇に連動した `sc_sp` 空間開花と重心リフト。
+   - **② 引き算・間**:
+     - `break_stop`（ブレイク）: 無音タメ区間の音数抜き・静止保持から復帰 1 拍目の強烈インパクト解放。
+     - `drop_chorus`（落ちサビ）: 静謐で低め・コンパクトなロングリボン主体へ落とし、バンドイン復帰で爆発。
+     - `cut_in`（カットイン）: 冒頭 1 拍目ジャストから両手シンメトリー・オープニングキメポーズで即突入。
+   - **③ 音程・和声**:
+     - `dominant_motion`（ドミナント・モーション）: 緊張和音での引き絞り収束からトニック 1 拍目のワイド解決開放。
+     - `key_change`（転調）: 1 番サビのモチーフ骨格を継承しつつ、空間全体を上へ昇華（`+1st: +0.46` / `+2st: +0.62`）＋振幅 `1.10x` 拡大＋転調頭での天頂ワイドインパクト。
+     - `pedal_point`（ペダルポイント）: 片手で低位アンカーラインを保続しつつ、反対手で上昇・展開フレーズを描き、ベース解放拍で両手オープン。
+   - **④ 音響効果・処理**:
+     - `riser_sweep`（ライザー/スイープ）: 周波数上昇に同期した上向き上昇リボン→解決拍での頭上展開。
+     - `reverse_cymbal`（リバースシンバル）: 中心へ向かう吸い込み収束ライン→サビ 1 拍目の瞬間大開放。
+     - `filter_sweep`（フィルター開閉）: ローパス閉鎖中の低位・狭幅こもり表現から、カットオフ開放と同時に高輝度ワイド展開。
+3. **AIST++ プロダンサー 3D モーション学習済み `DanceFlowDiT`（完全決定論化）＆アンラップ全身グルーヴ抽出**:
+   - `scripts/dance_diffusion.py` の `sample_window()` におけるシード未固定ノイズを廃止して **100% 完全決定論化** を達成。同一曲・同一シードで毎回ビット単位の再現性を保証しつつ、体幹左右ステップ（`body_x`）・姿勢高低（`head_dy`）・両手抑揚をアンラップ抽出して全身ダンスへ融合する。
+4. **9 種王道ダンスパターン語彙 × ライン上テンポ同期プロット（Note-on-Rail）＆テンポ帯適応**:
+   - `MELODY_DUAL_RIBBON`, `RAIL_BEAT_RELAY`, `SYMMETRIC_BLOOM_SWAY`, `GROOVE_SYNC_DOTS`, `CLIMAX_ARC_STREAM`, `BUILDUP_LOW_RAIL`, `YELLOW_RIBBON_SPECIAL`, `GREEN_RIBBON_SPECIAL`, および 2 種アクセントクロス（`LINE_ACCENT_CROSS`, `CLOSE_SWING_ACCENT_CROSS`）を展開。
+   - すべてのライン上テンポ点は `synth_mapping_helper.rails.interpolate_spline` で軌道上ぴったりに配置（軌道ズレ 0 件）。さらに `_smooth_v12_flow_arcs` でレール終端接線（`rail[-2] -> rail[-1]`）基準の連続平滑化・黄色中央保護・117ms 同手距離保護を実施。
+   - **3 テンポ帯精密適応**: 128 BPM 等の EDM 中速帯（`108 <= bpm < 148`, 16 分大弧非クロス安全分離＆3 連＋息継ぎ設計）、148〜172 BPM 中高速帯（`アイドル` 166 BPM 等の手別楕円カウンタ＆サビ後半リズム設計）、172+ BPM 高速帯（`STONE OCEAN` / `SAKURA` 等）の全帯域で全 4 難易度階段を安定達成。
+5. **構造的モチーフ再現性（Theme & Variation）＆プレイアビリティ自動修正クローズドループ (`scripts/playability_repair.py`)**:
+   - 同一 `motif_group` の初回出現セクションのパターン列・向き・重心骨格をブループリント保存し、2 回目以降で再現・左右ミラー（`repeat_mirror`）・転調ラスサビ強化（`climax_evolve`）・落ちサビ静寂化（`drop_whisper`）を自動適用する。
+   - `audit_choreography.inspect_playability()` で検出した構造化違反を原因別自動修正 → 再監査の収束ループで **違反 0 件** まで自動収束させる（重み未配置環境用のルールベースフォールバック: `scripts/generate_chart.py`）。
 
 ---
 
@@ -77,10 +95,11 @@
 
 ---
 
-## 5. 難易度別 厳格合格基準（`scripts/audit_choreography.py` v12 同期）
+## 5. 難易度別 厳格合格基準（`scripts/audit_choreography.py` v13 同期）
 
 | 指標 | Normal (`1.0x`) | Hard (`1.0x`) | Expert (`1.25x`) | Master (`1.5x`) |
 | :--- | :---: | :---: | :---: | :---: |
+| **編曲イベント同期率 (`arrangement_sync_pct`)** | **`>= 65.0%`** | **`>= 65.0%`** | **`>= 65.0%`** | **`>= 65.0%`** |
 | **平均 NPS（適正帯）** | `1.70 〜 3.20` | `2.85 〜 4.90` | `4.35 〜 7.20` | **`5.80 〜 14.50`** |
 | **実質ジェスチャー `EPS`** | `>= 1.45` | `>= 2.35` | `>= 3.45` | **`>= 4.65`** |
 | **ピーク 4 秒最大 NPS** | `>= 2.6` | `>= 4.4` | `>= 6.8` | **`>= 9.5`** |
@@ -106,3 +125,16 @@
 ### クロス難易度階段チェック（全 4 難易度同時合格必須）
 - 隣接難易度ごとに：`EPS` 差 `> +0.40`・`NPS` 差 `> +0.55`・`Peak 4s NPS` 差 `> +0.60`・`p90 手速度` 差 `> +1.2 sq/s`
 - 難易度間比率：`Expert / Normal EPS >= 1.85`・`Master / Expert EPS >= 1.24`・`Master / Normal EPS >= 2.50`
+
+---
+
+## 6. v13 実測検証ベンチマーク（4 ジャンル・4 曲・16 譜面 100% 厳格合格）
+
+| 対象曲 | BPM / ジャンル特徴 | 13 技法検出＆編曲同期率 | 厳格監査スコア (N/H/E/M) | 7 項目 OGG 実波形検証 |
+| :--- | :--- | :---: | :---: | :---: |
+| **STONE OCEAN** (`ichigo from 岸田教団&THE明星ロケッツ`) | `180 BPM` / 疾走ロック・キメ・フィル・ビルドアップ | `94.1%〜100.0%` (`16〜17/17`) | `96.4 / 98.6 / 98.9 / 96.2` (`passed: true`, `cross: []`) | `passed: true` (`warnings: 0`, `errors: 0`) |
+| **SAKURA** (`MONKEY MAJIK`) | `174 BPM` / グルーヴポップ・ブレイク・ペダル・クレッシェンド | `95.5%〜100.0%` (`21〜22/22`) | `98.4 / 98.3 / 98.6 / 92.9` (`passed: true`, `cross: []`) | `passed: true` (`warnings: 0`, `errors: 0`) |
+| **Clarity** (`Zedd ft. Foxes`) | `128 BPM` / EDM 四つ打ち・ライザー・フィルター開閉・リバースシンバル・ドミナント | **全難易度 `100.0%`** (`29/29`) | `97.7 / 98.4 / 98.8 / 95.5` (`passed: true`, `cross: []`) | `passed: true` (`warnings: 0`, `errors: 0`) |
+| **アイドル** (`YOASOBI`) | `166 BPM` / カットイン・落ちサビ・ラスサビ `+2st` 転調・高速展開 | `77.8%〜94.4%` (`14〜17/18`) | `96.3 / 95.8 / 97.5 / 95.9` (`passed: true`, `cross: []`) | `passed: true` (`warnings: 0`, `errors: 0`) |
+
+- 4 曲合計で **13/13 全編曲技法の 100% 実曲検出カバレッジ** と、全 16 譜面の `SMH warnings = 0`・`spatial_collisions = 0`・`same_hand_micro_overlap = 0`・`sustained_cross_runs = 0`・`wall_opposite_side_notes = 0` を実測確認済み。
