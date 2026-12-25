@@ -7,9 +7,9 @@ description: >-
 
 # Create & Choreograph Synth Riders Custom Song
 
-YouTube 動画の高音質 MP3 取得から、実楽曲構造セグメンテーション＋曲調プロファイル解析、**InfernoSaber 深層楽曲解析 × AIST++ プロダンサー 3D モーション学習済み `DanceFlowDiT`（v11: Deep Dance-to-Synth）** による独創的・非ワンパターンな全身ダンス譜面生成、非上下振動・全種重なりゼロ・構造追従の厳格監査、無音カット付き `.synth` ビルド＆7 項目実波形検証までを一貫実行する標準手順。
+YouTube 動画の高音質 MP3 取得から、実楽曲構造セグメンテーション＋モチーフ反復グループ解析＋曲調プロファイル解析、**InfernoSaber 深層楽曲解析 × AIST++ プロダンサー 3D モーション学習済み `DanceFlowDiT` × 王道ダンスパターン語彙・ライン主軸＆Note-on-Rail・実機プレイアビリティ自動修正ループ（v12）** による高精度音楽同期ダンス譜面生成、厳格監査、無音カット付き `.synth` ビルド＆7 項目実波形検証までを一貫実行する標準手順。
 
-詳細な物理定数・v11 ニューラルダンス設計アーキテクチャ・4 大曲調プロファイル・厳格難易度別合格基準は [choreography-spec.md](./references/choreography-spec.md) を参照する。
+詳細な物理定数・v12 アーキテクチャ（6 本柱）・4 大曲調プロファイル・厳格難易度別合格基準は [choreography-spec.md](./references/choreography-spec.md) を参照する。
 
 ---
 
@@ -22,38 +22,36 @@ uv run python scripts/download_audio.py "<YouTube URL>"
 - 出力 JSON から `mp3_path`, `cover_path`, `title`, `artist`, `slug` を取得する。
 - `title` / `artist` に【Official Music Video】等の装飾がある場合は、譜面 JSON へ綺麗な曲名・アーティスト名に整形して渡す。
 
-### Step 2: 実楽曲構造・曲調プロファイル・16分サブビート音源解析 (v10)
+### Step 2: 実楽曲構造・モチーフ反復・曲調・16分サブビート音源解析 (v12)
 ```powershell
 uv run python scripts/analyze_audio.py "<mp3_path>"
 ```
 - `analysis/<slug>.analysis.json` に以下を出力する：
   - 高精度 BPM・オフセット・倍テン自動判定（130〜210 BPM。手動指定は `--bpm` / `--double-time` / `--half-time`）。
-  - **実楽曲構造セグメンテーション**: 小節単位クロマ＋ログメル自己類似行列（SSM）とチェッカーボード・ノベルティにより、曲固有のセクション境界と役割（`intro`, `verse`, `pre_chorus`, `chorus`, `drop_chorus`, `break`, `solo`, `outro`）、溜め/解放フラグ（`starts_with_drop`, `ends_with_buildup`, `outro_intensity`, `is_final_chorus`）を抽出。
-  - **4 大曲調プロファイル (`mood_profile`)**: `driving_rock` / `groove_pop` / `four_on_floor` / `emotional_ballad` と音響特徴（`percussiveness`, `brightness`, `vocal_prominence`, `bass_presence`, `sustain_ratio`, `groove_syncopation`）。
-  - **16 分サブビート＆拍単位カーブ (`beat_features`)**: `sub_events`（`kick`/`snare`/`hat`/`melody`/`pitch`）、帯域アクティビティ（`bass`/`vocal`/`brightness`/`drum_active`）、`tension` / `release` / `is_break` / `fill_score`。
+  - **実楽曲構造セグメンテーション＆モチーフ反復グループ**: 小節単位クロマ＋ログメル自己類似行列（SSM）とチェッカーボード・ノベルティにより、曲固有のセクション境界・役割（`intro`, `verse`, `pre_chorus`, `chorus`, `drop_chorus`, `break`, `solo`, `outro`）・溜め/解放フラグに加え、反復セクションの継承情報（`motif_group`, `motif_occurrence`, `motif_anchor_beat`, `motif_sim_to_anchor`, `motif_variation`）を抽出。
+  - **4 大曲調プロファイル (`mood_profile`)**: `driving_rock` / `groove_pop` / `four_on_floor` / `emotional_ballad` と音響特徴。
+  - **16 分サブビート＆高精度同期カーブ (`beat_features`)**: `sub_events`（`kick`/`snare`/`hat`/`melody`/`pitch`）、帯域アクティビティ、`tension` / `release` / `is_break` / `fill_score` に加え、休符・無音判定（`is_musical_rest`）・同期アクセント強度（`sync_accent`）・メロディ持続長（`melody_sustain_run`）を出力。
 - `grid_hit_pct < 45%` やテンポ揺れが疑われる場合は区間別テンポを確認してから次へ進む。
 
-### Step 3: InfernoSaber × AIST++ ニューラル 4 色ダンス譜面の生成 (v11)
+### Step 3: v12 高精度同期・ライン主軸・王道パターン×AIST++ 4 色ダンス譜面生成＋自動修正ループ
 ```powershell
 uv run python scripts/generate_dance_chart.py "analysis/<slug>.analysis.json" --name "<曲名>" --artist "<アーティスト>" --audio "<mp3_path>" --cover "<cover_path>"
 ```
 - 学習済み重み（`models/infernosaber_v2/`・`models/aist_dance_dit.pt`）が未配置の環境では、フォールバックとして Body-First ルールベース版 `scripts/generate_chart.py` を使用する。
-- 設計原則（詳細は [choreography-spec.md](./references/choreography-spec.md)）：
-  - **InfernoSaber 深層楽曲特徴抽出（63 次元）**: `scripts/inferno_audio.py` が学習済み `Audio Encoder (16d)`・`Intensity ResTCN (1Hz)`・`Timing ResTCN (100Hz)` と 4 帯域オンセット／サステイン／12 音クロマ／反復類似度を 16 分拍同期で抽出し、音色・質感・人間マッパーの打点感覚・溜め/解放を直接捉える。
-  - **AIST++ プロダンサー 3D モーション学習済み `DanceFlowDiT`（固定楕円テンプレートゼロ）**: `MusicGenreStyleNet` と `mood_profile` の融合で 4 小節ごとにプロダンス 10 ジャンル（Middle Hip-Hop / Street Jazz / Ballet Jazz / House / Waack / Lock / Krump 等）の混合比率を推定し、`DanceFlowDiT`（8.14M params, Rectified Flow Matching + CFG + 音楽自己類似によるサビモチーフ共有）で曲固有の 10 次元 3D プロダンス連続軌道 `[rx, ry, lx, ly, v, body_x, head_dy]` を生成する。
-  - **Dance Flow Arc Smoother ＆身体連動壁**: プロダンサー自身の回転向き・体幹左右ステップ・しゃがみ/伸び上がりを継承しつつ、鋭角折り返しや高周波上下バウンスだけを自然な外弧ターンへ丸め、棒立ちゼロ・上下振動ゼロ・高いフレーズ多様性を両立する。
-  - **曲の溜め・ブレイク・盛り上がりと実機基準 4 段階難易度**:
-    - **Normal**（初級・快適導入）：`NPS 1.7〜3.2` / `EPS >= 1.45` / `p90V >= 6.5` / クロスなし・広い大曲線。
-    - **Hard**（中級・ダンス基礎）：`NPS 2.85〜4.9` / `EPS >= 2.35` / `p90V >= 10.0` / 8分主体＋片手連続グルーヴ・滑らかクロス・5〜6連弧フィル。
-    - **Expert**（上級）：`NPS 4.35〜7.2` / `EPS >= 3.45` / `p90V >= 14.5` / 途切れない8分＋16分シンコペ＋プロダンス3Dレール・両手独立リレー・多彩な壁。
-    - **Master**（最上級）：`NPS 5.8〜14.5`（サビ瞬間 `Peak 4s >= 9.5`）/ `EPS >= 4.65` / `p90V >= 19.0, max <= 50 sq/s` / 12連高速交互ストリーム＋前後ダブルインパクト・両手独立・連続壁・4 色フル活用・爆音アウトロ全力完走。
-  - **全種「重なりゼロ」最小介入物理ガード**: SMH 公式安全（`|x| <= 4.52`, ニュートラル半径 `<= 4.50`, 顔面回避, `end_padding == 0`）に加え、空間衝突（全ヘッド＋全レール節 `±100ms, dist < 1.45sq`）0 件・同手極短重複 0 件・壁安全終端による速度超過 0 件を収束ループで保証する。
+- 既存 `.chart.json` 単体へ実機プレイアビリティ自動修正のみを適用する場合は `uv run python scripts/playability_repair.py "charts/<artist> - <title>.chart.json" --analysis "analysis/<slug>.analysis.json"` を使用する。
+- v12 設計の 6 本柱（詳細は [choreography-spec.md](./references/choreography-spec.md)）：
+  1. **高精度な音楽同期**: 実音 `sub_events`・`is_musical_rest`（休符抜き）・`melody_sustain_run`・相対エネルギー `e_norm` に InfernoSaber 63 次元深層特徴を融合し、「鳴っている拍を叩き、休符や溜めは抜く」高い一体感を実現。
+  2. **ライン（レール）主軸化 ＆ ライン上テンポ同期プロット（Note-on-Rail）**: ドット偏重を排し、メロディ持続やサビのうねりを 2〜4 拍の滑らかなラインで表現。`synth_mapping_helper.rails.interpolate_spline` により軌道上ぴったりにテンポ同期オーブをプロット（軌道ズレ 0 件）。
+  3. **9 種王道ダンスパターン語彙 × AIST++ 全身グルーヴ**: `DanceFlowDiT` から体幹左右ステップ（`body_x`）・姿勢高低（`head_dy`）・抑揚を抽出し、不自然な長時間交差をアンラップした上で 9 種の王道パターン（`MELODY_DUAL_RIBBON`, `RAIL_BEAT_RELAY`, `SYMMETRIC_BLOOM_SWAY`, `GROOVE_SYNC_DOTS`, `CLIMAX_ARC_STREAM`, `BUILDUP_LOW_RAIL`, `YELLOW_RIBBON_SPECIAL`, `GREEN_RIBBON_SPECIAL`, 2 種アクセントクロス）へ融合。
+  4. **クロスのアクセント限定＆持続クロス完全禁止**: 持続クロス追従（2 打点以上連続または `> 0.65s`）を全難易度 **0 件** に禁止。クロスは「ライン追従中の瞬間すれ違い（`LINE_ACCENT_CROSS`）」と「近接両手スウィング反復内の単発キメ（`CLOSE_SWING_ACCENT_CROSS`）」のアクセント限定とする。
+  5. **現実的な壁配置＆壁前予兆誘導（Lead-in）**: 壁オフセットを正規キー `x`/`y` で出力し、セクション節目・スウェイ峰に厳選配置。壁通過前後 `±0.72s` の回避逆側ノーツ・しゃがみ高位置ノーツ・壁回避中の交差・短時間左右反転壁・連続しゃがみ壁をすべて **0 件** 保証し、直前 `0.72〜1.25s` に滑らかな予兆シフトを加える。
+  6. **構造的モチーフ再現（Theme & Variation）＆プレイアビリティ自動修正ループ**: `motif_group` ブループリントにより 1 番→2 番→ラスサビの振り付け骨格を再現・発展（A メロ左右ミラー・ラスサビ強化）し、`scripts/playability_repair.py` のクローズドループ（監査→修正→再監査）で違反 0 件まで自動収束する。
 
-### Step 4: 厳格コレオグラフィ監査 (v10/v11 共通基準)
+### Step 4: 厳格コレオグラフィ＆実機プレイアビリティ監査 (v12)
 ```powershell
 uv run python scripts/audit_choreography.py "charts/<artist> - <title>.chart.json" --analysis "analysis/<slug>.analysis.json"
 ```
-- **全難易度 `passed: true`（`EXIT=0`）かつクロス難易度階段チェック通過**（急折り返し率・高速上下振動率・中央棒立ち率・左右重心移動・姿勢高低変化・全種重なりゼロ・構造コントラスト・爆音アウトロ完走を含む全ゲート合格）を確認するまでビルドへ進まない。
+- **全難易度 `passed: true`（`EXIT=0`）かつクロス難易度階段チェック通過**（ライン時間カバー率・長尺ライン上テンポ点率・軌道ズレ 0・持続クロス 0・壁物理リアリズム違反 0・モチーフ再現度・急折り返し率・高速上下振動率・左右重心移動・姿勢高低変化・全種重なり 0・構造コントラスト・爆音アウトロ完走を含む全ゲート合格）を確認するまでビルドへ進まない。
 
 ### Step 5: 無音カット付き `.synth` ビルド＆7 項目 OGG 実波形検証
 ```powershell

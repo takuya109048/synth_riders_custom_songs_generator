@@ -1,4 +1,4 @@
-"""SMH公式物理チェッカー・Synth Riders実機準拠の難易度階段・全身ダンス/非振動・全種重なりゼロ・楽曲構造コントラストを厳格監査するスクリプト (v10)。"""
+"""SMH公式物理チェッカー・v12実機プレイアビリティ(ライン＆テンポ点・持続クロス禁止・壁物理リアリズム・モチーフ再現性・高精度音楽同期)を厳格監査するスクリプト (v12)。"""
 
 from __future__ import annotations
 
@@ -12,15 +12,16 @@ from typing import Any
 
 import numpy as np
 from synth_mapping_helper import analysis as smh_analysis
+from synth_mapping_helper import rails as smh_rails
 from synth_mapping_helper import synth_format
 
 GRID_CM = 13.65
 
-# Synth Riders 実機基準＋全身ダンス/非振動/無重なりキャリブレーション (v10)
+# Synth Riders 実機基準＋v12実機プレイアビリティ(ライン活用・アクセントクロス限定・現実的な壁・モチーフ再現)
 THRESHOLDS: dict[str, dict[str, float]] = {
     "Easy": {
         "min_nps": 1.00,
-        "max_nps": 2.20,
+        "max_nps": 2.30,
         "min_effective_eps": 0.90,
         "min_peak_4s_nps": 1.8,
         "max_hand_speed_sq_s": 17.5,
@@ -41,10 +42,18 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_stream_max_len": 0,
         "min_ioi_entropy": 1.05,
         "min_walls_per_min": 1.2,
-        "min_wall_gap_sec": 4.5,
+        "max_walls_per_min": 6.5,
+        "min_wall_gap_sec": 5.0,
+        "min_wall_lr_flip_sec": 6.0,
+        "min_wall_crouch_gap_sec": 5.5,
         "min_wall_types": 2,
         "max_alt_rl_ratio": 0.78,
         "min_safe_crosses": 0,
+        "max_safe_crosses": 4,
+        "max_sustained_cross_runs": 0,
+        "max_cross_duration_sec": 0.65,
+        "min_rail_time_coverage_pct": 32.0,
+        "min_long_rail_plot_pct": 60.0,
         "min_wiper_sways": 2,
         "min_rail_plus_hits": 0,
         "min_green_notes": 8,
@@ -55,12 +64,15 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_yellow_x_span_cm": 50.0,
         "min_pattern_variety": 5,
         "min_sync16_pct": 0.0,
-        "min_honest_onset_pct": 62.0,
+        "min_honest_onset_pct": 68.0,
+        "max_quiet_rest_intrusion_pct": 12.0,
         "min_energy_corr": 0.34,
+        "min_motif_rhythm_sim": 0.50,
+        "min_motif_pose_sim": 0.40,
     },
     "Normal": {
         "min_nps": 1.70,
-        "max_nps": 3.20,
+        "max_nps": 3.30,
         "min_effective_eps": 1.45,
         "min_peak_4s_nps": 2.6,
         "max_hand_speed_sq_s": 21.5,
@@ -80,11 +92,19 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_stream_avg_len": 0.0,
         "min_stream_max_len": 0,
         "min_ioi_entropy": 1.20,
-        "min_walls_per_min": 2.0,
-        "min_wall_gap_sec": 3.8,
+        "min_walls_per_min": 1.8,
+        "max_walls_per_min": 7.5,
+        "min_wall_gap_sec": 4.5,
+        "min_wall_lr_flip_sec": 5.5,
+        "min_wall_crouch_gap_sec": 5.0,
         "min_wall_types": 3,
         "max_alt_rl_ratio": 0.72,
         "min_safe_crosses": 0,
+        "max_safe_crosses": 6,
+        "max_sustained_cross_runs": 0,
+        "max_cross_duration_sec": 0.65,
+        "min_rail_time_coverage_pct": 30.0,
+        "min_long_rail_plot_pct": 65.0,
         "min_wiper_sways": 4,
         "min_rail_plus_hits": 2,
         "min_green_notes": 12,
@@ -95,12 +115,15 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_yellow_x_span_cm": 55.0,
         "min_pattern_variety": 7,
         "min_sync16_pct": 0.0,
-        "min_honest_onset_pct": 60.0,
+        "min_honest_onset_pct": 68.0,
+        "max_quiet_rest_intrusion_pct": 12.0,
         "min_energy_corr": 0.36,
+        "min_motif_rhythm_sim": 0.50,
+        "min_motif_pose_sim": 0.40,
     },
     "Hard": {
         "min_nps": 2.85,
-        "max_nps": 4.90,
+        "max_nps": 4.95,
         "min_effective_eps": 2.35,
         "min_peak_4s_nps": 4.4,
         "max_hand_speed_sq_s": 28.5,
@@ -120,11 +143,19 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_stream_avg_len": 4.0,
         "min_stream_max_len": 4,
         "min_ioi_entropy": 1.35,
-        "min_walls_per_min": 2.8,
-        "min_wall_gap_sec": 3.0,
+        "min_walls_per_min": 2.2,
+        "max_walls_per_min": 9.0,
+        "min_wall_gap_sec": 3.8,
+        "min_wall_lr_flip_sec": 4.8,
+        "min_wall_crouch_gap_sec": 4.5,
         "min_wall_types": 4,
         "max_alt_rl_ratio": 0.68,
-        "min_safe_crosses": 6,
+        "min_safe_crosses": 3,
+        "max_safe_crosses": 20,
+        "max_sustained_cross_runs": 0,
+        "max_cross_duration_sec": 0.65,
+        "min_rail_time_coverage_pct": 25.0,
+        "min_long_rail_plot_pct": 65.0,
         "min_wiper_sways": 6,
         "min_rail_plus_hits": 10,
         "min_green_notes": 20,
@@ -135,8 +166,11 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_yellow_x_span_cm": 62.0,
         "min_pattern_variety": 8,
         "min_sync16_pct": 5.0,
-        "min_honest_onset_pct": 56.0,
+        "min_honest_onset_pct": 64.0,
+        "max_quiet_rest_intrusion_pct": 12.0,
         "min_energy_corr": 0.38,
+        "min_motif_rhythm_sim": 0.52,
+        "min_motif_pose_sim": 0.42,
     },
     "Expert": {
         "min_nps": 4.35,
@@ -160,11 +194,19 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_stream_avg_len": 4.8,
         "min_stream_max_len": 6,
         "min_ioi_entropy": 1.40,
-        "min_walls_per_min": 3.6,
-        "min_wall_gap_sec": 2.4,
+        "min_walls_per_min": 2.8,
+        "max_walls_per_min": 11.0,
+        "min_wall_gap_sec": 3.2,
+        "min_wall_lr_flip_sec": 4.2,
+        "min_wall_crouch_gap_sec": 4.5,
         "min_wall_types": 5,
         "max_alt_rl_ratio": 0.66,
-        "min_safe_crosses": 16,
+        "min_safe_crosses": 6,
+        "max_safe_crosses": 28,
+        "max_sustained_cross_runs": 0,
+        "max_cross_duration_sec": 0.65,
+        "min_rail_time_coverage_pct": 22.0,
+        "min_long_rail_plot_pct": 65.0,
         "min_wiper_sways": 10,
         "min_rail_plus_hits": 24,
         "min_green_notes": 28,
@@ -175,8 +217,11 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_yellow_x_span_cm": 70.0,
         "min_pattern_variety": 9,
         "min_sync16_pct": 10.0,
-        "min_honest_onset_pct": 52.0,
+        "min_honest_onset_pct": 58.0,
+        "max_quiet_rest_intrusion_pct": 12.0,
         "min_energy_corr": 0.40,
+        "min_motif_rhythm_sim": 0.55,
+        "min_motif_pose_sim": 0.45,
     },
     "Master": {
         "min_nps": 5.80,
@@ -200,11 +245,19 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_stream_avg_len": 5.5,
         "min_stream_max_len": 8,
         "min_ioi_entropy": 1.35,
-        "min_walls_per_min": 4.4,
-        "min_wall_gap_sec": 1.9,
+        "min_walls_per_min": 3.2,
+        "max_walls_per_min": 13.5,
+        "min_wall_gap_sec": 2.8,
+        "min_wall_lr_flip_sec": 3.8,
+        "min_wall_crouch_gap_sec": 4.5,
         "min_wall_types": 5,
         "max_alt_rl_ratio": 0.66,
-        "min_safe_crosses": 26,
+        "min_safe_crosses": 8,
+        "max_safe_crosses": 38,
+        "max_sustained_cross_runs": 0,
+        "max_cross_duration_sec": 0.65,
+        "min_rail_time_coverage_pct": 18.0,
+        "min_long_rail_plot_pct": 65.0,
         "min_wiper_sways": 14,
         "min_rail_plus_hits": 40,
         "min_green_notes": 38,
@@ -215,8 +268,11 @@ THRESHOLDS: dict[str, dict[str, float]] = {
         "min_yellow_x_span_cm": 78.0,
         "min_pattern_variety": 9,
         "min_sync16_pct": 14.0,
-        "min_honest_onset_pct": 48.0,
+        "min_honest_onset_pct": 54.0,
+        "max_quiet_rest_intrusion_pct": 12.0,
         "min_energy_corr": 0.40,
+        "min_motif_rhythm_sim": 0.55,
+        "min_motif_pose_sim": 0.45,
     },
 }
 
@@ -234,11 +290,393 @@ def _to_smh_datacontainer(diff_data: dict[str, Any], bpm: float) -> synth_format
         wt = w["type"]
         wb = float(w["beat"])
         wid, off = synth_format.WALL_TYPES[wt]
+        wx_rel = float(w.get("x", w.get("offset_x", 0.0)))
+        wy_rel = float(w.get("y", w.get("offset_y", 0.0)))
         dc.walls[wb] = np.array(
-            [[off[0] + float(w.get("x", 0.0)), off[1] + float(w.get("y", 0.0)), wb, wid, float(w.get("angle", 0.0))]],
+            [[off[0] + wx_rel, off[1] + wy_rel, wb, wid, float(w.get("angle", 0.0))]],
             dtype=float,
         )
     return dc
+
+
+def _classify_rail_beat_plots(
+    notes: list[dict[str, Any]],
+) -> tuple[dict[int, int], list[dict[str, Any]], dict[int, int], float, float]:
+    """Synth Riders 公式 Note-on-Rail（ライン上テンポ同期プロット）を分類する。
+
+    Returns:
+      - plot_parent: {note_idx: parent_rail_note_idx} 正規ライン上テンポ点の親レールマップ
+      - off_curve_issues: レール区間内の同色単発がスプライン軌道からズレている違反リスト
+      - rail_plot_counts: {rail_note_idx: plot_count}
+      - rail_time_cov_ratio: 全レールの時間和集合 / 曲全長
+      - long_rail_plot_ratio: 長さ>=2.0拍のレールのうちテンポ点を持つ割合
+    """
+    rails_by_type: dict[str, list[tuple[int, float, float, np.ndarray]]] = {}
+    rail_intervals_all: list[tuple[float, float]] = []
+    rail_plot_counts: dict[int, int] = {}
+    long_rail_ids: list[int] = []
+
+    for idx_n, n in enumerate(notes):
+        if n.get("rail"):
+            b0 = float(n["beat"])
+            pts = np.array([[float(n["x"]), float(n["y"]), b0]] + [[float(s[0]), float(s[1]), float(s[2])] for s in n["rail"]], dtype=float)
+            b1 = float(pts[-1, 2])
+            if b1 > b0 + 0.1:
+                rails_by_type.setdefault(n["type"], []).append((idx_n, b0, b1, pts))
+                rail_intervals_all.append((b0, b1))
+                rail_plot_counts[idx_n] = 0
+                if b1 - b0 >= 1.95:
+                    long_rail_ids.append(idx_n)
+
+    plot_parent: dict[int, int] = {}
+    off_curve_issues: list[dict[str, Any]] = []
+    for idx_n, n in enumerate(notes):
+        if n.get("rail"):
+            continue
+        b = float(n["beat"])
+        nx, ny = float(n["x"]), float(n["y"])
+        for r_idx, rs, re, pts in rails_by_type.get(n["type"], ()):
+            if rs + 0.08 <= b <= re - 0.04:
+                try:
+                    snapped = smh_rails.interpolate_spline(pts, [b])[0]
+                    sx, sy = float(snapped[0]), float(snapped[1])
+                except Exception:
+                    sx, sy = float(pts[0, 0]), float(pts[0, 1])
+                dist = math.hypot(nx - sx, ny - sy)
+                if dist <= 0.16:
+                    plot_parent[idx_n] = r_idx
+                    rail_plot_counts[r_idx] = rail_plot_counts.get(r_idx, 0) + 1
+                else:
+                    off_curve_issues.append(
+                        {
+                            "kind": "rail_plot_off_curve",
+                            "note_idx": idx_n,
+                            "parent_rail_idx": r_idx,
+                            "beat": round(b, 3),
+                            "target_xy": [round(sx, 3), round(sy, 3)],
+                            "dist": round(dist, 3),
+                        }
+                    )
+                break
+
+    # レール時間和集合カバー率
+    if rail_intervals_all and notes:
+        rail_intervals_all.sort()
+        merged: list[list[float]] = []
+        for s, e in rail_intervals_all:
+            if merged and s <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], e)
+            else:
+                merged.append([s, e])
+        covered_beats = sum(e - s for s, e in merged)
+        total_beats = max(1.0, max(float(n["beat"]) for n in notes) - min(float(n["beat"]) for n in notes))
+        rail_time_cov_ratio = min(1.0, covered_beats / total_beats)
+    else:
+        rail_time_cov_ratio = 0.0
+
+    long_rail_plot_ratio = (
+        sum(1 for rid in long_rail_ids if rail_plot_counts.get(rid, 0) >= 1) / len(long_rail_ids)
+        if long_rail_ids
+        else 1.0
+    )
+    return plot_parent, off_curve_issues, rail_plot_counts, rail_time_cov_ratio, long_rail_plot_ratio
+
+
+def _measure_section_motif_consistency(
+    notes: list[dict[str, Any]],
+    analysis: dict[str, Any] | None,
+) -> dict[str, float | None]:
+    """同一 motif_group（特にサビ1番 vs 2番/ラスサビ）の譜面再現性（リズム一致率 & 空間相関）を計測。"""
+    if not analysis or not analysis.get("sections") or not notes:
+        return {"chorus_rhythm_sim": None, "chorus_pose_sim": None, "all_motif_pairs": 0}
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for s in analysis["sections"]:
+        gid = s.get("motif_group")
+        if gid and (float(s["beat_end"]) - float(s["beat_start"])) >= 12.0:
+            groups.setdefault(str(gid), []).append(s)
+
+    c_rhy: list[float] = []
+    c_pos: list[float] = []
+    pair_cnt = 0
+    for gid, secs in groups.items():
+        if len(secs) < 2:
+            continue
+        is_ch = any(s.get("role") == "chorus" for s in secs)
+        if not is_ch:
+            continue
+        anchor = secs[0]
+        b0_a = float(anchor["beat_start"])
+        len_a = float(anchor["beat_end"]) - b0_a
+        for other in secs[1:]:
+            if other.get("role") == "drop_chorus":
+                continue
+            b0_b = float(other["beat_start"])
+            cmp_beats = min(16.0, len_a, float(other["beat_end"]) - b0_b)
+            if cmp_beats < 12.0:
+                continue
+            L = int(round(cmp_beats * 2.0))  # 0.5拍解像度
+            ha = np.zeros(L)
+            hb = np.zeros(L)
+            xa = np.zeros((L, 4))  # rx, ry, lx, ly
+            xb = np.zeros((L, 4))
+            ma = np.zeros((L, 2))  # has_r, has_l
+            mb = np.zeros((L, 2))
+            for n in notes:
+                bn = float(n["beat"])
+                nt = n["type"]
+                nx, ny = float(n["x"]), float(n["y"])
+                if b0_a <= bn < b0_a + cmp_beats:
+                    k = min(L - 1, int(round((bn - b0_a) * 2.0)))
+                    ha[k] = 1.0
+                    if nt in ("right", "single", "both"):
+                        xa[k, 0], xa[k, 1], ma[k, 0] = nx, ny, 1.0
+                    if nt in ("left", "both"):
+                        xa[k, 2], xa[k, 3], ma[k, 1] = nx, ny, 1.0
+                if b0_b <= bn < b0_b + cmp_beats:
+                    k = min(L - 1, int(round((bn - b0_b) * 2.0)))
+                    hb[k] = 1.0
+                    if nt in ("right", "single", "both"):
+                        xb[k, 0], xb[k, 1], mb[k, 0] = nx, ny, 1.0
+                    if nt in ("left", "both"):
+                        xb[k, 2], xb[k, 3], mb[k, 1] = nx, ny, 1.0
+            rhy = float(np.sum((ha > 0) & (hb > 0)) / max(1.0, float(np.sum((ha > 0) | (hb > 0)))))
+            ov_r = (ma[:, 0] > 0) & (mb[:, 0] > 0)
+            ov_l = (ma[:, 1] > 0) & (mb[:, 1] > 0)
+            v0_list, v1_list, v1m_list = [], [], []
+            if np.any(ov_r):
+                v0_list.append(xa[ov_r, 0:2].ravel())
+                v1_list.append(xb[ov_r, 0:2].ravel())
+                mir_r = xb[ov_r, 0:2].copy()
+                mir_r[:, 0] *= -1.0
+                v1m_list.append(mir_r.ravel())
+            if np.any(ov_l):
+                v0_list.append(xa[ov_l, 2:4].ravel())
+                v1_list.append(xb[ov_l, 2:4].ravel())
+                mir_l = xb[ov_l, 2:4].copy()
+                mir_l[:, 0] *= -1.0
+                v1m_list.append(mir_l.ravel())
+            if v0_list:
+                va = np.concatenate(v0_list)
+                vb = np.concatenate(v1_list)
+                vbm = np.concatenate(v1m_list)
+                c_norm = float(np.dot(va, vb) / max(1e-6, float(np.linalg.norm(va) * np.linalg.norm(vb))))
+                c_mir = float(np.dot(va, vbm) / max(1e-6, float(np.linalg.norm(va) * np.linalg.norm(vbm))))
+                pos_sim = max(c_norm, c_mir)
+            else:
+                pos_sim = 0.0
+            c_rhy.append(rhy)
+            c_pos.append(pos_sim)
+            pair_cnt += 1
+
+    return {
+        "chorus_rhythm_sim": round(float(np.mean(c_rhy)), 3) if c_rhy else None,
+        "chorus_pose_sim": round(float(np.mean(c_pos)), 3) if c_pos else None,
+        "all_motif_pairs": pair_cnt,
+    }
+
+
+def inspect_playability(
+    diff_data: dict[str, Any],
+    bpm: float,
+    analysis: dict[str, Any] | None = None,
+    diff_name: str = "Master",
+) -> dict[str, Any]:
+    """実機プレイアビリティ違反を箇所単位（note_idx / wall_idx / beat）で詳細検出する。
+    generate_dance_chart.py の自動修正ループ（Auto-Repair Engine）が直接呼び出す。
+    """
+    notes = sorted(diff_data.get("notes", []), key=lambda n: (float(n["beat"]), 0 if n["type"] == "right" else 1))
+    walls = sorted(diff_data.get("walls", []), key=lambda w: float(w["beat"]))
+    spb = 60.0 / bpm
+    th = THRESHOLDS.get(diff_name, THRESHOLDS["Master"])
+
+    issues: list[dict[str, Any]] = []
+    plot_parent, off_curve_issues, rail_plot_counts, rail_time_cov, long_rail_plot_ratio = _classify_rail_beat_plots(notes)
+    issues.extend(off_curve_issues)
+
+    # 1. 長尺レール(>=2.0拍)のテンポ同期点欠落チェック
+    for idx_n, n in enumerate(notes):
+        if n.get("rail"):
+            dur_b = float(n["rail"][-1][2]) - float(n["beat"])
+            if dur_b >= 1.95 and rail_plot_counts.get(idx_n, 0) == 0:
+                issues.append(
+                    {
+                        "kind": "long_rail_missing_plot",
+                        "note_idx": idx_n,
+                        "beat": round(float(n["beat"]), 3),
+                        "end_beat": round(float(n["rail"][-1][2]), 3),
+                    }
+                )
+
+    # 2. 持続クロス検出（2打点以上連続または >0.65s 継続するクロス区間を不格好として禁止！）
+    r_events: list[tuple[float, float, float, int, bool]] = []
+    l_events: list[tuple[float, float, float, int, bool]] = []
+    for idx_n, n in enumerate(notes):
+        if idx_n in plot_parent:
+            continue
+        t = float(n["beat"]) * spb
+        is_r = bool(n.get("rail"))
+        if n["type"] == "right":
+            r_events.append((t, float(n["x"]), float(n["y"]), idx_n, is_r))
+            for s in n.get("rail", []):
+                r_events.append((float(s[2]) * spb, float(s[0]), float(s[1]), idx_n, True))
+        elif n["type"] == "left":
+            l_events.append((t, float(n["x"]), float(n["y"]), idx_n, is_r))
+            for s in n.get("rail", []):
+                l_events.append((float(s[2]) * spb, float(s[0]), float(s[1]), idx_n, True))
+    r_events.sort(key=lambda e: e[0])
+    l_events.sort(key=lambda e: e[0])
+
+    # 時系列で右手・左手の近接ペアからクロス発生イベントと通常復帰イベントを追跡
+    timeline_states: list[tuple[float, bool, int, int, bool]] = []  # (t, is_cross, r_idx, l_idx, is_rail_pt)
+    for tr, xr, yr, r_idx, r_is_r in r_events:
+        best_l = None
+        best_dt = 0.34
+        for tl, xl, yl, l_idx, l_is_r in l_events:
+            dt = abs(tr - tl)
+            if dt <= best_dt:
+                best_dt = dt
+                best_l = (tl, xl, yl, l_idx, l_is_r)
+        if best_l is None:
+            continue
+        _, xl, _, l_idx, l_is_r = best_l
+        if xr < xl - 0.30:
+            timeline_states.append((tr, True, r_idx, l_idx, r_is_r or l_is_r))
+        elif xr > xl + 0.45:
+            timeline_states.append((tr, False, r_idx, l_idx, r_is_r or l_is_r))
+
+    cross_runs: list[list[tuple[float, int, int, bool]]] = []
+    cur_run: list[tuple[float, int, int, bool]] = []
+    for t_s, is_c, r_idx, l_idx, is_rl in timeline_states:
+        if is_c:
+            if cur_run and (t_s - cur_run[-1][0]) > 1.15:
+                cross_runs.append(cur_run)
+                cur_run = [(t_s, r_idx, l_idx, is_rl)]
+            else:
+                cur_run.append((t_s, r_idx, l_idx, is_rl))
+        else:
+            if cur_run:
+                cross_runs.append(cur_run)
+                cur_run = []
+    if cur_run:
+        cross_runs.append(cur_run)
+
+    sustained_cross_runs = 0
+    max_cross_dur = 0.0
+    max_cross_lim = float(th.get("max_cross_duration_sec", 0.65))
+    for run in cross_runs:
+        dur_r = run[-1][0] - run[0][0]
+        uniq_pairs = list(dict.fromkeys((p[1], p[2]) for p in run))
+        uniq_single_r = len({p[1] for p in run if not p[3]})
+        if dur_r > max_cross_dur:
+            max_cross_dur = dur_r
+        # 持続クロス判定: 時間 > 0.65s、または異なるヘッド打点が2発以上連続でクロス状態のまま追従！
+        if dur_r > max_cross_lim or (len(uniq_pairs) >= 2 and (dur_r > 0.30 or uniq_single_r >= 2)):
+            sustained_cross_runs += 1
+            issues.append(
+                {
+                    "kind": "sustained_cross",
+                    "start_beat": round(run[0][0] / spb, 3),
+                    "end_beat": round(run[-1][0] / spb, 3),
+                    "duration_sec": round(dur_r, 3),
+                    "keep_pair": list(uniq_pairs[0]),
+                    "unwrap_note_idxs": sorted({idx for pair in uniq_pairs[1:] for idx in pair} | ({uniq_pairs[0][0], uniq_pairs[0][1]} if dur_r > max_cross_lim else set())),
+                }
+            )
+
+    # 3. 壁の物理リアリズム検査
+    wall_missing_offset = 0
+    wall_rapid_lr_flip = 0
+    wall_rapid_crouch = 0
+    wall_opposite_notes = 0
+    min_lr_flip = float(th.get("min_wall_lr_flip_sec", 4.2))
+    min_crouch_gap = float(th.get("min_wall_crouch_gap_sec", 4.5))
+    min_w_gap = float(th.get("min_wall_gap_sec", 3.0))
+
+    for wi, w in enumerate(walls):
+        if ("offset_x" in w or "offset_y" in w) and ("x" not in w and "y" not in w):
+            wall_missing_offset += 1
+            issues.append({"kind": "wall_missing_offset", "wall_idx": wi, "beat": round(float(w["beat"]), 3)})
+
+    for wi in range(1, len(walls)):
+        w1, w2 = walls[wi - 1], walls[wi]
+        dt_w = (float(w2["beat"]) - float(w1["beat"])) * spb
+        t1, t2 = w1["type"], w2["type"]
+        if dt_w < min_w_gap:
+            issues.append({"kind": "tight_wall", "wall_idx": wi, "beat": round(float(w2["beat"]), 3), "dt_sec": round(dt_w, 2)})
+        if dt_w < min_lr_flip and (("left" in t1 and "right" in t2) or ("right" in t1 and "left" in t2)):
+            wall_rapid_lr_flip += 1
+            issues.append({"kind": "wall_rapid_lr_flip", "wall_idx": wi, "beat": round(float(w2["beat"]), 3), "dt_sec": round(dt_w, 2)})
+        if dt_w < min_crouch_gap and t1 == "crouch" and t2 == "crouch":
+            wall_rapid_crouch += 1
+            issues.append({"kind": "wall_rapid_crouch", "wall_idx": wi, "beat": round(float(w2["beat"]), 3), "dt_sec": round(dt_w, 2)})
+
+    for wi, w in enumerate(walls):
+        wb = float(w["beat"])
+        wt_s = wb * spb
+        wtype = w["type"]
+        for ni, n in enumerate(notes):
+            # ヘッドとレール節点の双方をチェック
+            pts_chk = [("head", None, float(n["beat"]), float(n["x"]), float(n["y"]))]
+            for si, seg in enumerate(n.get("rail", [])):
+                pts_chk.append(("seg", si, float(seg[2]), float(seg[0]), float(seg[1])))
+            for kind_p, si, nb, nx, ny in pts_chk:
+                if abs(nb * spb - wt_s) > 0.68:
+                    continue
+                bad = (
+                    (wtype == "crouch" and ny > 0.35)
+                    or (wtype in ("wall_left", "angle_left") and nx < -0.25)
+                    or (wtype in ("wall_right", "angle_right") and nx > 0.25)
+                    or (wtype == "center" and abs(nx) < 1.50)
+                )
+                if bad:
+                    wall_opposite_notes += 1
+                    issues.append(
+                        {
+                            "kind": "wall_opposite_note",
+                            "wall_idx": wi,
+                            "wall_type": wtype,
+                            "note_idx": ni,
+                            "part": kind_p,
+                            "seg_idx": si,
+                            "beat": round(nb, 3),
+                        }
+                    )
+
+    # 4. 明確な休符・無音ブレイク拍への誤配置チェック
+    quiet_rest_beats = {
+        int(bf["beat"])
+        for bf in (analysis.get("beat_features", []) if analysis else [])
+        if bf.get("is_musical_rest")
+    }
+    rest_intrusion_notes = 0
+    if quiet_rest_beats:
+        for ni, n in enumerate(notes):
+            if n.get("rail") or ni in plot_parent:
+                continue
+            b_int = int(round(float(n["beat"])))
+            if b_int in quiet_rest_beats and float(n["beat"]) > 1.0:
+                rest_intrusion_notes += 1
+                issues.append({"kind": "quiet_rest_note", "note_idx": ni, "beat": round(float(n["beat"]), 3)})
+    quiet_rest_intrusion_pct = (
+        (rest_intrusion_notes / max(1, len(quiet_rest_beats))) * 100.0 if quiet_rest_beats else 0.0
+    )
+
+    return {
+        "issues": issues,
+        "issue_count": len(issues),
+        "plot_parent": plot_parent,
+        "rail_plot_counts": rail_plot_counts,
+        "rail_time_coverage_pct": round(rail_time_cov * 100.0, 1),
+        "long_rail_plot_pct": round(long_rail_plot_ratio * 100.0, 1),
+        "rail_plot_off_curve_count": len(off_curve_issues),
+        "sustained_cross_runs": sustained_cross_runs,
+        "max_cross_duration_sec": round(max_cross_dur, 2),
+        "wall_missing_offset_count": wall_missing_offset,
+        "wall_rapid_lr_flip_count": wall_rapid_lr_flip,
+        "wall_rapid_crouch_count": wall_rapid_crouch,
+        "wall_opposite_side_notes": wall_opposite_notes,
+        "quiet_rest_intrusion_pct": round(quiet_rest_intrusion_pct, 1),
+    }
 
 
 def _measure_music_alignment(
@@ -344,7 +782,7 @@ def audit_difficulty(
     offset_ms: int,
     analysis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    notes = sorted(diff_data.get("notes", []), key=lambda n: float(n["beat"]))
+    notes = sorted(diff_data.get("notes", []), key=lambda n: (float(n["beat"]), 0 if n["type"] == "right" else 1))
     walls = sorted(diff_data.get("walls", []), key=lambda w: float(w["beat"]))
     spb = 60.0 / bpm
     th = THRESHOLDS.get(diff_name, THRESHOLDS["Hard"])
@@ -357,25 +795,32 @@ def audit_difficulty(
     dur_sec = max(1.0, (max_b - min_b) * spb)
     dur_min = dur_sec / 60.0
 
+    # 0. v12 実機プレイアビリティ＆Note-on-Rail 公式分類検査
+    playability = inspect_playability({"notes": notes, "walls": walls}, bpm, analysis=analysis, diff_name=diff_name)
+    plot_parent: dict[int, int] = playability["plot_parent"]
+    motif_stats = _measure_section_motif_consistency(notes, analysis)
+
     # 1. SMH 公式警告検査
     dc = _to_smh_datacontainer(diff_data, bpm)
     smh_warns = smh_analysis.warnings(dc, last_beat=max_b + 8.0)
     smh_warn_counts = Counter(w.type for w in smh_warns)
 
     # 2. 実測手速度(sq/s: right/left だけでなく single/both の連続軌道も監査！)・総運動量・フレーズスイング幅
+    #    ※親レール上の正規 Note-on-Rail テンポ点は既に親レール軌道で計測されるため、速度の二重計上を防ぐ
     hand_all: dict[str, list[tuple[float, float, float]]] = {"right": [], "left": []}
     special_all: dict[str, list[tuple[float, float, float]]] = {"single": [], "both": []}
     rail_intervals: dict[str, list[tuple[float, float]]] = {"right": [], "left": [], "single": [], "both": []}
     rail_count = 0
-    for n in notes:
+    for idx_n, n in enumerate(notes):
         b_n = float(n["beat"])
         t = b_n * spb
         x, y = float(n["x"]), float(n["y"])
         nt = n["type"]
-        if nt in hand_all:
-            hand_all[nt].append((t, x, y))
-        elif nt in special_all:
-            special_all[nt].append((t, x, y))
+        if idx_n not in plot_parent:
+            if nt in hand_all:
+                hand_all[nt].append((t, x, y))
+            elif nt in special_all:
+                special_all[nt].append((t, x, y))
         if n.get("rail"):
             rail_count += 1
             r_end = float(n["rail"][-1][2])
@@ -516,9 +961,10 @@ def audit_difficulty(
     green_rails = sum(1 for n in green_notes if n.get("rail"))
     yellow_rails = sum(1 for n in yellow_notes if n.get("rail"))
 
-    # 黄色「ど真ん中1点ポツン」率（|x| < 0.6 かつレールなし単発）と左右スパン(cm)
-    yellow_center_dots = sum(1 for n in yellow_notes if abs(float(n["x"])) < 0.6 and not n.get("rail"))
-    yellow_center_dot_pct = (yellow_center_dots / max(1, len(yellow_notes))) * 100.0 if yellow_notes else 100.0
+    # 黄色「ど真ん中1点ポツン」率（|x| < 0.6 かつレールなし単発。親レール通過中の正規 Note-on-Rail テンポ点は除外！）
+    yellow_non_plot = [n for idx_n, n in enumerate(notes) if n["type"] == "both" and idx_n not in plot_parent]
+    yellow_center_dots = sum(1 for n in yellow_non_plot if abs(float(n["x"])) < 0.6 and not n.get("rail"))
+    yellow_center_dot_pct = (yellow_center_dots / max(1, len(yellow_non_plot))) * 100.0 if yellow_non_plot else 100.0
     yellow_all_xs = [p[1] for p in special_all["both"]]
     yellow_x_span_cm = (max(yellow_all_xs) - min(yellow_all_xs)) * GRID_CM if len(yellow_all_xs) >= 2 else 0.0
 
@@ -561,7 +1007,9 @@ def audit_difficulty(
             rail_plus_hit_count += 1
 
     by_b_hands: dict[float, dict[str, dict[str, Any]]] = {}
-    for n in notes:
+    for idx_n, n in enumerate(notes):
+        if idx_n in plot_parent:
+            continue  # 親レール上を通過する Note-on-Rail オーブは単発左右交互打ちの対象外
         if n["type"] in ("right", "left"):
             by_b_hands.setdefault(round(float(n["beat"]) * 8.0) / 8.0, {})[n["type"]] = n
     single_seq = [next(iter(hs.keys())) for _, hs in sorted(by_b_hands.items()) if len(hs) == 1]
@@ -615,8 +1063,8 @@ def audit_difficulty(
     flow_moves_cnt = 0
     for nt in ("right", "left", "single", "both"):
         seq: list[tuple[float, float, float]] = []
-        for n in notes:
-            if n["type"] != nt:
+        for idx_n, n in enumerate(notes):
+            if n["type"] != nt or idx_n in plot_parent:
                 continue
             seq.append((float(n["beat"]) * spb, float(n["x"]), float(n["y"])))
             if n.get("rail"):
@@ -673,15 +1121,24 @@ def audit_difficulty(
     macro_y_std = float(np.std(win_mean_ys)) if len(win_mean_ys) >= 4 else 0.0
 
     # (C) 全種「重なりゼロ」物理検査（同手極短重複 / 全オブジェクト空間衝突 / 奥行き視界重なり）
+    #     ※親レール軌道上の正規 Note-on-Rail テンポ点は公式仕様のため衝突除外し、点同士の過密(<105ms)のみ厳格検査
     same_hand_micro_overlap = 0
     for nt in ("right", "left", "single", "both"):
         prev_end_t = -999.0
         prev_xy = (0.0, 0.0)
-        for n in notes:
+        prev_plot_t_by_rail: dict[int, float] = {}
+        for idx_n, n in enumerate(notes):
             if n["type"] != nt:
                 continue
             t_cur_n = float(n["beat"]) * spb
             xy_cur = (float(n["x"]), float(n["y"]))
+            if idx_n in plot_parent:
+                p_rid = plot_parent[idx_n]
+                pt_prev = prev_plot_t_by_rail.get(p_rid, -999.0)
+                if pt_prev >= 0.0 and (t_cur_n - pt_prev) < 0.105:
+                    same_hand_micro_overlap += 1
+                prev_plot_t_by_rail[p_rid] = t_cur_n
+                continue
             dt_prev = t_cur_n - prev_end_t
             dist_prev = math.hypot(xy_cur[0] - prev_xy[0], xy_cur[1] - prev_xy[1])
             if prev_end_t >= 0.0 and (dt_prev < 0.105 or (dt_prev < 0.155 and dist_prev < 1.25)):
@@ -700,7 +1157,8 @@ def audit_difficulty(
         t_h = float(n["beat"]) * spb
         xh, yh = float(n["x"]), float(n["y"])
         all_obj_pts.append((t_h, xh, yh, n["type"], idx_n, "head"))
-        head_pts.append((t_h, xh, yh, idx_n))
+        if idx_n not in plot_parent:
+            head_pts.append((t_h, xh, yh, idx_n))
         for seg in n.get("rail", []):
             all_obj_pts.append((float(seg[2]) * spb, float(seg[0]), float(seg[1]), n["type"], idx_n, "rail"))
     all_obj_pts.sort(key=lambda p: p[0])
@@ -714,6 +1172,11 @@ def audit_difficulty(
             if t2 - t1 > 0.10:
                 break
             if id1 == id2:
+                continue
+            # 同一レールの正規 Note-on-Rail テンポ点とその親レールは公式表現のため衝突除外
+            if plot_parent.get(id1) == id2 or plot_parent.get(id2) == id1:
+                continue
+            if plot_parent.get(id1) is not None and plot_parent.get(id1) == plot_parent.get(id2):
                 continue
             if math.hypot(x2 - x1, y2 - y1) < 1.45:
                 spatial_collisions += 1
@@ -912,6 +1375,48 @@ def audit_difficulty(
         failures.append(f"総運動量不足: {motion_m_per_min:.1f} < {th['min_motion_m_per_min']:.1f} m/分")
     if walls_per_min < th["min_walls_per_min"] or wall_types_used < th["min_wall_types"]:
         failures.append(f"壁頻度または種類不足: {walls_per_min:.2f}/分 ({wall_types_used}種)")
+    if walls_per_min > th.get("max_walls_per_min", 99.0):
+        failures.append(f"壁頻度過多(非現実的スパム): {walls_per_min:.2f}/分 > {th['max_walls_per_min']:.1f}/分")
+    if playability["wall_missing_offset_count"] > 0:
+        failures.append(f"壁オフセットキー欠落(x/y未設定): {playability['wall_missing_offset_count']} 件")
+    if playability["wall_rapid_lr_flip_count"] > 0:
+        failures.append(
+            f"短時間での左右反転壁(非現実的切替): {playability['wall_rapid_lr_flip_count']} 組 (<{th.get('min_wall_lr_flip_sec', 4.2):.1f}s)"
+        )
+    if playability["wall_rapid_crouch_count"] > 0:
+        failures.append(
+            f"短時間での連続しゃがみ壁: {playability['wall_rapid_crouch_count']} 組 (<{th.get('min_wall_crouch_gap_sec', 4.5):.1f}s)"
+        )
+    if playability["wall_opposite_side_notes"] > 0:
+        failures.append(f"壁通過前後(±0.68s)の回避逆側/しゃがみ高位置ノーツ: {playability['wall_opposite_side_notes']} 件")
+    if playability["sustained_cross_runs"] > int(th.get("max_sustained_cross_runs", 0)):
+        failures.append(
+            f"不格好な持続クロス追従検出: {playability['sustained_cross_runs']} 区間 (最長 {playability['max_cross_duration_sec']:.2f}s > {th.get('max_cross_duration_sec', 0.65):.2f}s)"
+        )
+    if len(safe_cross_ts) > int(th.get("max_safe_crosses", 999)):
+        failures.append(f"クロス過多(アクセント逸脱): {len(safe_cross_ts)} > {int(th['max_safe_crosses'])} 回")
+    if playability["rail_time_coverage_pct"] < th.get("min_rail_time_coverage_pct", 0.0):
+        failures.append(
+            f"ライン(レール)活用不足(ドット偏重): 時間カバー率 {playability['rail_time_coverage_pct']:.1f}% < {th['min_rail_time_coverage_pct']:.1f}%"
+        )
+    if playability["long_rail_plot_pct"] < th.get("min_long_rail_plot_pct", 0.0):
+        failures.append(
+            f"長尺ライン上のテンポ同期点不足: {playability['long_rail_plot_pct']:.1f}% < {th['min_long_rail_plot_pct']:.1f}%"
+        )
+    if playability["rail_plot_off_curve_count"] > 0:
+        failures.append(f"ライン軌道からズレた同色点: {playability['rail_plot_off_curve_count']} 件")
+    if playability["quiet_rest_intrusion_pct"] > th.get("max_quiet_rest_intrusion_pct", 100.0):
+        failures.append(
+            f"無音・休符ブレイク拍への誤配置過多: {playability['quiet_rest_intrusion_pct']:.1f}% > {th['max_quiet_rest_intrusion_pct']:.1f}%"
+        )
+    if motif_stats["chorus_rhythm_sim"] is not None and motif_stats["chorus_rhythm_sim"] < th.get("min_motif_rhythm_sim", 0.0):
+        failures.append(
+            f"サビ間リズム再現性不足: {motif_stats['chorus_rhythm_sim']*100:.1f}% < {th['min_motif_rhythm_sim']*100:.1f}%"
+        )
+    if motif_stats["chorus_pose_sim"] is not None and motif_stats["chorus_pose_sim"] < th.get("min_motif_pose_sim", 0.0):
+        failures.append(
+            f"サビ間振り付け軌道再現性不足: 相関 {motif_stats['chorus_pose_sim']:+.2f} < +{th['min_motif_pose_sim']:.2f}"
+        )
     if alt_rl > th["max_alt_rl_ratio"]:
         failures.append(f"単発左右交互打ち偏重: {alt_rl*100:.1f}% > {th['max_alt_rl_ratio']*100:.1f}%")
     if len(safe_cross_ts) < th["min_safe_crosses"]:
@@ -990,6 +1495,11 @@ def audit_difficulty(
         + same_hand_micro_overlap * 8
         + special_hand_conflicts * 10
         + wall_conflicts * 10
+        + playability["sustained_cross_runs"] * 8
+        + playability["wall_opposite_side_notes"] * 4
+        + playability["wall_rapid_lr_flip_count"] * 6
+        + playability["wall_rapid_crouch_count"] * 6
+        + playability["rail_plot_off_curve_count"] * 5
         + (15 if reversal_pct > th["max_reversal_pct"] else 0)
         + (12 if fast_y_vib_pct > th["max_fast_y_vib_pct"] else 0)
         + (10 if (both_cx_vals and center_static_pct > th["max_center_static_pct"]) else 0)
@@ -1005,8 +1515,21 @@ def audit_difficulty(
         "metrics": {
             "note_heads": len(notes),
             "rails": rail_count,
+            "rail_beat_plots": len(plot_parent),
+            "rail_time_coverage_pct": playability["rail_time_coverage_pct"],
+            "long_rail_plot_pct": playability["long_rail_plot_pct"],
+            "rail_plot_off_curve_count": playability["rail_plot_off_curve_count"],
             "walls": len(walls),
             "wall_types": dict(wall_type_counts),
+            "wall_missing_offset_count": playability["wall_missing_offset_count"],
+            "wall_rapid_lr_flip_count": playability["wall_rapid_lr_flip_count"],
+            "wall_rapid_crouch_count": playability["wall_rapid_crouch_count"],
+            "wall_opposite_side_notes": playability["wall_opposite_side_notes"],
+            "sustained_cross_runs": playability["sustained_cross_runs"],
+            "max_cross_duration_sec": playability["max_cross_duration_sec"],
+            "quiet_rest_intrusion_pct": playability["quiet_rest_intrusion_pct"],
+            "motif_chorus_rhythm_sim": motif_stats["chorus_rhythm_sim"],
+            "motif_chorus_pose_sim": motif_stats["chorus_pose_sim"],
             "avg_nps": round(avg_nps, 2),
             "peak_4s_nps": round(peak_4s_nps, 2),
             "effective_gesture_eps": round(effective_gesture_eps, 2),

@@ -705,7 +705,78 @@ def analyze_audio(
             rs["is_final_chorus"] = True
             break
 
-    # 4. 拍単位の「溜め(tension)」「解放(release)」「ブレイク(is_break)」曲線を計算
+    # 3b. v12: セクション間の同一音楽モチーフ自動グルーピング (Aメロ/Bメロ/サビの再現・発展対応付け)
+    def _sec_seq_sim(idx_a: int, idx_b: int) -> float:
+        sa, sb = sections[idx_a], sections[idx_b]
+        ba0, ba1 = int(sa["bar_start"]) - 1, int(sa["bar_end"])
+        bb0, bb1 = int(sb["bar_start"]) - 1, int(sb["bar_end"])
+        la, lb = max(1, ba1 - ba0), max(1, bb1 - bb0)
+        cmp_len = min(8, la, lb)
+        ca = bar_chroma[ba0 : ba0 + cmp_len]
+        cb = bar_chroma[bb0 : bb0 + cmp_len]
+        ma = bar_mel[ba0 : ba0 + cmp_len]
+        mb = bar_mel[bb0 : bb0 + cmp_len]
+        c_sim = float(np.mean(np.sum(ca * cb, axis=1))) if cmp_len > 0 else 0.0
+        m_sim = float(np.mean(np.sum(ma * mb, axis=1))) if cmp_len > 0 else 0.0
+        return 0.62 * c_sim + 0.38 * m_sim
+
+    motif_anchors: dict[str, list[tuple[int, str]]] = {}  # role_family -> [(sec_idx, group_id)]
+    group_counts: dict[str, int] = {}
+    for idx, rs in enumerate(sections):
+        role = str(rs["role"])
+        fam = "chorus" if role in ("chorus", "drop_chorus") else role
+        if fam not in ("verse", "pre_chorus", "chorus") or int(rs["bars"]) < 4:
+            gid = f"{fam}_{idx + 1}"
+            rs["motif_group"] = gid
+            rs["motif_occurrence"] = 1
+            rs["motif_anchor_beat"] = int(rs["beat_start"])
+            rs["motif_sim_to_anchor"] = 1.0
+            rs["motif_variation"] = "unique"
+            continue
+
+        cands = motif_anchors.get(fam, [])
+        best_gid: str | None = None
+        best_anchor_idx = -1
+        best_sim = -1.0
+        for a_idx, gid in cands:
+            # 直前隣接セクション（例：1番サビ前半→直後の1番サビ後半）とは別フレーズとして扱い、
+            # 離れた再出現（1番サビ→2番サビ→ラスサビ、1番Aメロ→2番Aメロ）を確実に紐づける！
+            if idx - a_idx < 2:
+                continue
+            sim = _sec_seq_sim(a_idx, idx)
+            if sim > best_sim:
+                best_sim = sim
+                best_gid = gid
+                best_anchor_idx = a_idx
+
+        # 同じ主要ロール（chorus/pre_chorus/verse）が離れて再出現し、音楽的類似度が閾値以上なら同一モチーフ群へ統合
+        sim_thresh = 0.72 if fam == "chorus" else 0.76
+        if best_gid is not None and best_sim >= sim_thresh:
+            occ = group_counts[best_gid] + 1
+            group_counts[best_gid] = occ
+            rs["motif_group"] = best_gid
+            rs["motif_occurrence"] = occ
+            rs["motif_anchor_beat"] = int(sections[best_anchor_idx]["beat_start"])
+            rs["motif_sim_to_anchor"] = round(best_sim, 3)
+            if rs.get("is_final_chorus"):
+                rs["motif_variation"] = "climax_evolve"
+            elif role == "drop_chorus":
+                rs["motif_variation"] = "drop_whisper"
+            elif fam == "verse":
+                rs["motif_variation"] = "repeat_mirror" if (occ % 2 == 0) else "repeat_echo"
+            else:
+                rs["motif_variation"] = "repeat_echo"
+        else:
+            gid = f"{fam}_{len(cands) + 1}"
+            motif_anchors.setdefault(fam, []).append((idx, gid))
+            group_counts[gid] = 1
+            rs["motif_group"] = gid
+            rs["motif_occurrence"] = 1
+            rs["motif_anchor_beat"] = int(rs["beat_start"])
+            rs["motif_sim_to_anchor"] = 1.0
+            rs["motif_variation"] = "climax_evolve" if rs.get("is_final_chorus") else "theme"
+
+    # 4. 拍単位の「溜め(tension)」「解放(release)」「ブレイク(is_break)」「休符(is_musical_rest)」「持続長(melody_sustain_run)」を計算
     n_bf = len(beat_features)
     bf_e = np.array([bf["energy"] for bf in beat_features], dtype=float)
     bf_dr = np.array([bf["drum_active"] for bf in beat_features], dtype=float)
@@ -748,11 +819,38 @@ def analyze_audio(
         at_drop = any(0 <= b - db <= (3 if bpm >= 148.0 else 1) for db in drop_beats)
         rel = float(np.clip((0.75 if at_drop else 0.0) + 0.45 * e_jump + 0.25 * dr_jump + 0.20 * br_jump, 0.0, 1.0))
 
+        max_sub_str = max((float(se["str"]) for se in bf["sub_events"]), default=0.0)
+        is_rest = bool(
+            (bf["energy"] < 0.16 and max_sub_str < 0.28)
+            or (is_brk and max_sub_str < 0.24 and bf["vocal"] < 0.22 and bf["sustain"] < 0.28)
+        )
+        sync_accent = float(
+            np.clip(
+                0.45 * max_sub_str
+                + 0.25 * max(bf["kick_peak"], bf["snare_peak"])
+                + 0.18 * max((float(se["melody"]) for se in bf["sub_events"]), default=0.0)
+                + 0.12 * rel,
+                0.0,
+                1.0,
+            )
+        )
+
         bf["is_break"] = is_brk
+        bf["is_musical_rest"] = is_rest
+        bf["sync_accent"] = round(sync_accent, 3)
         bf["tension"] = round(tens, 3)
         bf["release"] = round(rel, 3)
         bar_idx = min(n_bars - 1, b // 4)
         bf["novelty"] = round(float(bar_novelty[bar_idx]), 3)
+
+    # 連続メロディ・ボーカル持続拍長 (melody_sustain_run): ライン(レール)配置の最適根拠
+    sus_run = 0
+    for bf in reversed(beat_features):
+        is_melodic_sus = (not bf["is_musical_rest"]) and (
+            bf["sustain"] >= 0.34 or (bf["vocal"] >= 0.36 and bf["harmonic"] >= 0.36)
+        )
+        sus_run = (sus_run + 1) if is_melodic_sus else 0
+        bf["melody_sustain_run"] = sus_run
 
     # 5. 曲調プロファイル (mood_profile) の自動抽出
     active_bfs = [bf for bf in beat_features if not bf["is_quiet"]] or beat_features
