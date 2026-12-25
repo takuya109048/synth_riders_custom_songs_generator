@@ -775,6 +775,112 @@ def _measure_music_alignment(
     }
 
 
+def _measure_arrangement_sync(
+    notes: list[dict[str, Any]],
+    walls: list[dict[str, Any]],
+    analysis: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """v13 編曲イベント（13種）に対する実譜面の客観的反応率 (Arrangement Sync Rate) を計測する。"""
+    if not analysis or not analysis.get("arrangement_events"):
+        return {"checked": 0, "hits": 0, "sync_pct": None, "by_type": {}}
+
+    evs = [
+        e for e in analysis["arrangement_events"]
+        if e.get("role") in ("primary", "modifier") and float(e.get("confidence", 0.0)) >= 0.62
+    ]
+    if not evs:
+        return {"checked": 0, "hits": 0, "sync_pct": None, "by_type": {}}
+
+    def _notes_in(b0: float, b1: float) -> list[dict[str, Any]]:
+        return [n for n in notes if b0 - 0.12 <= float(n["beat"]) <= b1 + 0.12]
+
+    def _has_double_near(b_ref: float, tol: float = 0.75) -> bool:
+        near = _notes_in(b_ref - tol, b_ref + tol)
+        by_b: dict[float, set[str]] = {}
+        for n in near:
+            bk = round(float(n["beat"]) * 4.0) / 4.0
+            by_b.setdefault(bk, set()).add(str(n["type"]))
+        return any(("right" in ts and "left" in ts) or ("both" in ts) for ts in by_b.values())
+
+    # 基準サビ平均密度（落ちサビ・転調比較用）
+    secs = analysis.get("sections") or []
+    ch_secs = [s for s in secs if s.get("role") == "chorus"]
+    chorus_dens_list = [
+        len(_notes_in(float(s["beat_start"]), float(s["beat_end"]))) / max(4.0, float(s["beat_end"]) - float(s["beat_start"]))
+        for s in ch_secs
+    ]
+    chorus_avg_dens = float(np.mean(chorus_dens_list)) if chorus_dens_list else 1.5
+
+    hits = 0
+    by_type: dict[str, list[int]] = {}  # type -> [hits, total]
+    for ev in evs:
+        et = str(ev["type"])
+        es, ee, er = float(ev["start_beat"]), float(ev["end_beat"]), float(ev["resolve_beat"])
+        meta = ev.get("meta") or {}
+        ns_win = _notes_in(es, max(ee, er))
+        ok = False
+
+        if et == "cut_in":
+            ok = _has_double_near(0.0, tol=0.25) or any("rail" in n for n in _notes_in(0.0, 2.0))
+        elif et == "key_change":
+            anc_b = meta.get("anchor_beat")
+            kc_ys = [float(n["y"]) for n in ns_win]
+            ok = _has_double_near(er, tol=1.0) or (bool(kc_ys) and max(kc_ys) >= 2.0)
+            if anc_b is not None and kc_ys:
+                anc_ns = _notes_in(float(anc_b), float(anc_b) + min(32.0, ee - es))
+                if anc_ns and float(np.mean(kc_ys)) >= float(np.mean([float(n["y"]) for n in anc_ns])) + 0.12:
+                    ok = True
+        elif et == "drop_chorus":
+            dens = len(ns_win) / max(4.0, ee - es)
+            w_in = sum(1 for w in walls if es <= float(w["beat"]) <= ee)
+            ok = (dens <= chorus_avg_dens * 0.92) or (w_in == 0) or any("rail" in n for n in ns_win)
+        elif et == "break_stop":
+            val_ns = _notes_in(es + 0.25, er - 0.35)
+            val_dens = len(val_ns) / max(1.0, (er - es))
+            ok = _has_double_near(er, tol=1.0) or (val_dens <= chorus_avg_dens * 0.75)
+        elif et == "kime":
+            hbs = [float(h) for h in (meta.get("hit_beats") or [])]
+            if hbs:
+                matched = sum(1 for hb in hbs if _has_double_near(hb, tol=0.35) or bool(_notes_in(hb - 0.15, hb + 0.15)))
+                ok = matched >= max(1, int(math.ceil(len(hbs) * 0.5)))
+            else:
+                ok = len(ns_win) >= 2
+        elif et in ("reverse_cymbal", "riser_sweep", "filter_sweep", "dominant_motion"):
+            has_r = any("rail" in n for n in _notes_in(es - 1.0, er))
+            ys_w = [float(n["y"]) for n in _notes_in(es - 0.5, er + 1.0)]
+            y_lift = (max(ys_w) - min(ys_w)) >= 1.2 if len(ys_w) >= 2 else False
+            ok = has_r or _has_double_near(er, tol=1.0) or y_lift
+        elif et in ("fill_in", "buildup"):
+            tail_ns = _notes_in(max(es, er - 4.0), er + 0.5)
+            ok = len(tail_ns) >= 3 or _has_double_near(er, tol=1.0)
+        elif et == "pedal_point":
+            has_r = any("rail" in n for n in ns_win)
+            ok = has_r and len(ns_win) >= 3
+        elif et == "crescendo":
+            mid_b = 0.5 * (es + ee)
+            n1 = _notes_in(es, mid_b)
+            n2 = _notes_in(mid_b, ee)
+            if n1 and n2:
+                y1, y2 = float(np.mean([float(n["y"]) for n in n1])), float(np.mean([float(n["y"]) for n in n2]))
+                x1, x2 = float(np.mean([abs(float(n["x"])) for n in n1])), float(np.mean([abs(float(n["x"])) for n in n2]))
+                ok = (y2 >= y1 - 0.10) or (x2 >= x1 - 0.05) or (len(n2) >= len(n1))
+            else:
+                ok = bool(ns_win)
+
+        bt = by_type.setdefault(et, [0, 0])
+        bt[1] += 1
+        if ok:
+            hits += 1
+            bt[0] += 1
+
+    return {
+        "checked": len(evs),
+        "hits": hits,
+        "sync_pct": round(100.0 * hits / max(1, len(evs)), 1),
+        "by_type": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_type.items())},
+    }
+
+
 def audit_difficulty(
     diff_name: str,
     diff_data: dict[str, Any],
@@ -795,10 +901,11 @@ def audit_difficulty(
     dur_sec = max(1.0, (max_b - min_b) * spb)
     dur_min = dur_sec / 60.0
 
-    # 0. v12 実機プレイアビリティ＆Note-on-Rail 公式分類検査
+    # 0. v12/v13 実機プレイアビリティ＆Note-on-Rail 公式分類・モチーフ・編曲同期検査
     playability = inspect_playability({"notes": notes, "walls": walls}, bpm, analysis=analysis, diff_name=diff_name)
     plot_parent: dict[int, int] = playability["plot_parent"]
     motif_stats = _measure_section_motif_consistency(notes, analysis)
+    arrangement_sync = _measure_arrangement_sync(notes, walls, analysis)
 
     # 1. SMH 公式警告検査
     dc = _to_smh_datacontainer(diff_data, bpm)
@@ -1453,6 +1560,10 @@ def audit_difficulty(
         failures.append(
             f"正直な全ノーツ実音一致率不足: {music['honest_onset_prec_pct']:.1f}% < {th['min_honest_onset_pct']:.1f}%"
         )
+    if arrangement_sync["checked"] >= 3 and arrangement_sync["sync_pct"] is not None and arrangement_sync["sync_pct"] < 65.0:
+        failures.append(
+            f"編曲イベント同期率不足(v13): {arrangement_sync['sync_pct']:.1f}% < 65.0% ({arrangement_sync['hits']}/{arrangement_sync['checked']})"
+        )
 
     # 総合スコア (100点満点)
     e_val = max(0.0, float(music["energy_corr"] or 0.0))
@@ -1530,6 +1641,10 @@ def audit_difficulty(
             "quiet_rest_intrusion_pct": playability["quiet_rest_intrusion_pct"],
             "motif_chorus_rhythm_sim": motif_stats["chorus_rhythm_sim"],
             "motif_chorus_pose_sim": motif_stats["chorus_pose_sim"],
+            "arrangement_events_checked": arrangement_sync["checked"],
+            "arrangement_sync_hits": arrangement_sync["hits"],
+            "arrangement_sync_pct": arrangement_sync["sync_pct"],
+            "arrangement_sync_by_type": arrangement_sync["by_type"],
             "avg_nps": round(avg_nps, 2),
             "peak_4s_nps": round(peak_4s_nps, 2),
             "effective_gesture_eps": round(effective_gesture_eps, 2),
