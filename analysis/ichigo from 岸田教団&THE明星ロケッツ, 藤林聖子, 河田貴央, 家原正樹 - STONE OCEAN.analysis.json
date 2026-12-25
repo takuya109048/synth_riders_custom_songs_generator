@@ -1995,7 +1995,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "intro_1",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 0,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "unique"
     },
     {
       "bar_start": 13,
@@ -2025,7 +2030,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "verse_1",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 48,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "theme"
     },
     {
       "bar_start": 21,
@@ -2055,7 +2065,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "verse_2",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 80,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "theme"
     },
     {
       "bar_start": 37,
@@ -2085,7 +2100,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": true
+      "ends_with_buildup": true,
+      "motif_group": "break_4",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 144,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "unique"
     },
     {
       "bar_start": 41,
@@ -2115,7 +2135,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": true,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "chorus_1",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 160,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "theme"
     },
     {
       "bar_start": 57,
@@ -2145,7 +2170,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "chorus_2",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 224,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "theme"
     },
     {
       "bar_start": 62,
@@ -2175,7 +2205,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "verse_1",
+      "motif_occurrence": 2,
+      "motif_anchor_beat": 48,
+      "motif_sim_to_anchor": 0.928,
+      "motif_variation": "repeat_mirror"
     },
     {
       "bar_start": 74,
@@ -2205,7 +2240,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "verse_2",
+      "motif_occurrence": 2,
+      "motif_anchor_beat": 80,
+      "motif_sim_to_anchor": 0.983,
+      "motif_variation": "repeat_mirror"
     },
     {
       "bar_start": 90,
@@ -2235,7 +2275,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": true
+      "ends_with_buildup": true,
+      "motif_group": "pre_chorus_1",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 356,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "theme"
     },
     {
       "bar_start": 94,
@@ -2265,7 +2310,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": true,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "chorus_1",
+      "motif_occurrence": 2,
+      "motif_anchor_beat": 160,
+      "motif_sim_to_anchor": 0.994,
+      "motif_variation": "repeat_echo"
     },
     {
       "bar_start": 110,
@@ -2295,7 +2345,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "solo_11",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 436,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "unique"
     },
     {
       "bar_start": 121,
@@ -2325,7 +2380,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": true
+      "ends_with_buildup": true,
+      "motif_group": "pre_chorus_1",
+      "motif_occurrence": 2,
+      "motif_anchor_beat": 356,
+      "motif_sim_to_anchor": 0.768,
+      "motif_variation": "repeat_echo"
     },
     {
       "bar_start": 129,
@@ -2355,7 +2415,12 @@
       "outro_intensity": null,
       "is_final_chorus": false,
       "starts_with_drop": true,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "chorus_1",
+      "motif_occurrence": 3,
+      "motif_anchor_beat": 160,
+      "motif_sim_to_anchor": 0.902,
+      "motif_variation": "repeat_echo"
     },
     {
       "bar_start": 141,
@@ -2385,7 +2450,12 @@
       "outro_intensity": null,
       "is_final_chorus": true,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "chorus_1",
+      "motif_occurrence": 4,
+      "motif_anchor_beat": 160,
+      "motif_sim_to_anchor": 0.807,
+      "motif_variation": "climax_evolve"
     },
     {
       "bar_start": 145,
@@ -2415,7 +2485,12 @@
       "outro_intensity": "high",
       "is_final_chorus": false,
       "starts_with_drop": false,
-      "ends_with_buildup": false
+      "ends_with_buildup": false,
+      "motif_group": "outro_15",
+      "motif_occurrence": 1,
+      "motif_anchor_beat": 576,
+      "motif_sim_to_anchor": 1.0,
+      "motif_variation": "unique"
     }
   ],
   "beat_features": [
@@ -2492,7 +2567,10 @@
           "str": 0.239
         }
       ],
-      "novelty": 0.0
+      "is_musical_rest": false,
+      "sync_accent": 0.766,
+      "novelty": 0.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 1,
@@ -2559,7 +2637,10 @@
           "str": 0.091
         }
       ],
-      "novelty": 0.0
+      "is_musical_rest": false,
+      "sync_accent": 0.655,
+      "novelty": 0.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 2,
@@ -2634,7 +2715,10 @@
           "str": 0.557
         }
       ],
-      "novelty": 0.0
+      "is_musical_rest": false,
+      "sync_accent": 0.68,
+      "novelty": 0.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 3,
@@ -2705,7 +2789,10 @@
           "str": 0.214
         }
       ],
-      "novelty": 0.0
+      "is_musical_rest": false,
+      "sync_accent": 0.735,
+      "novelty": 0.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 4,
@@ -2780,7 +2867,10 @@
           "str": 0.375
         }
       ],
-      "novelty": 0.081
+      "is_musical_rest": false,
+      "sync_accent": 0.473,
+      "novelty": 0.081,
+      "melody_sustain_run": 0
     },
     {
       "beat": 5,
@@ -2851,7 +2941,10 @@
           "str": 0.874
         }
       ],
-      "novelty": 0.081
+      "is_musical_rest": false,
+      "sync_accent": 0.679,
+      "novelty": 0.081,
+      "melody_sustain_run": 0
     },
     {
       "beat": 6,
@@ -2922,7 +3015,10 @@
           "str": 0.39
         }
       ],
-      "novelty": 0.081
+      "is_musical_rest": false,
+      "sync_accent": 0.734,
+      "novelty": 0.081,
+      "melody_sustain_run": 0
     },
     {
       "beat": 7,
@@ -2989,7 +3085,10 @@
           "str": 0.041
         }
       ],
-      "novelty": 0.081
+      "is_musical_rest": false,
+      "sync_accent": 0.724,
+      "novelty": 0.081,
+      "melody_sustain_run": 0
     },
     {
       "beat": 8,
@@ -3060,7 +3159,10 @@
           "str": 0.38
         }
       ],
-      "novelty": 0.563
+      "is_musical_rest": false,
+      "sync_accent": 0.648,
+      "novelty": 0.563,
+      "melody_sustain_run": 0
     },
     {
       "beat": 9,
@@ -3131,7 +3233,10 @@
           "str": 0.666
         }
       ],
-      "novelty": 0.563
+      "is_musical_rest": false,
+      "sync_accent": 0.598,
+      "novelty": 0.563,
+      "melody_sustain_run": 0
     },
     {
       "beat": 10,
@@ -3202,7 +3307,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.563
+      "is_musical_rest": false,
+      "sync_accent": 0.731,
+      "novelty": 0.563,
+      "melody_sustain_run": 0
     },
     {
       "beat": 11,
@@ -3273,7 +3381,10 @@
           "str": 0.216
         }
       ],
-      "novelty": 0.563
+      "is_musical_rest": false,
+      "sync_accent": 0.754,
+      "novelty": 0.563,
+      "melody_sustain_run": 0
     },
     {
       "beat": 12,
@@ -3348,7 +3459,10 @@
           "str": 0.435
         }
       ],
-      "novelty": 0.619
+      "is_musical_rest": false,
+      "sync_accent": 0.389,
+      "novelty": 0.619,
+      "melody_sustain_run": 0
     },
     {
       "beat": 13,
@@ -3427,7 +3541,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.619
+      "is_musical_rest": false,
+      "sync_accent": 0.845,
+      "novelty": 0.619,
+      "melody_sustain_run": 1
     },
     {
       "beat": 14,
@@ -3502,7 +3619,10 @@
           "str": 0.144
         }
       ],
-      "novelty": 0.619
+      "is_musical_rest": false,
+      "sync_accent": 0.291,
+      "novelty": 0.619,
+      "melody_sustain_run": 0
     },
     {
       "beat": 15,
@@ -3581,7 +3701,10 @@
           "str": 0.273
         }
       ],
-      "novelty": 0.619
+      "is_musical_rest": false,
+      "sync_accent": 0.696,
+      "novelty": 0.619,
+      "melody_sustain_run": 1
     },
     {
       "beat": 16,
@@ -3652,7 +3775,10 @@
           "str": 0.367
         }
       ],
-      "novelty": 0.237
+      "is_musical_rest": false,
+      "sync_accent": 0.31,
+      "novelty": 0.237,
+      "melody_sustain_run": 0
     },
     {
       "beat": 17,
@@ -3719,7 +3845,10 @@
           "str": 0.074
         }
       ],
-      "novelty": 0.237
+      "is_musical_rest": false,
+      "sync_accent": 0.304,
+      "novelty": 0.237,
+      "melody_sustain_run": 1
     },
     {
       "beat": 18,
@@ -3794,7 +3923,10 @@
           "str": 0.425
         }
       ],
-      "novelty": 0.237
+      "is_musical_rest": false,
+      "sync_accent": 0.344,
+      "novelty": 0.237,
+      "melody_sustain_run": 0
     },
     {
       "beat": 19,
@@ -3869,7 +4001,10 @@
           "str": 0.226
         }
       ],
-      "novelty": 0.237
+      "is_musical_rest": false,
+      "sync_accent": 0.571,
+      "novelty": 0.237,
+      "melody_sustain_run": 0
     },
     {
       "beat": 20,
@@ -3940,7 +4075,10 @@
           "str": 0.3
         }
       ],
-      "novelty": 0.037
+      "is_musical_rest": false,
+      "sync_accent": 0.293,
+      "novelty": 0.037,
+      "melody_sustain_run": 0
     },
     {
       "beat": 21,
@@ -4019,7 +4157,10 @@
           "str": 0.511
         }
       ],
-      "novelty": 0.037
+      "is_musical_rest": false,
+      "sync_accent": 0.597,
+      "novelty": 0.037,
+      "melody_sustain_run": 5
     },
     {
       "beat": 22,
@@ -4094,7 +4235,10 @@
           "str": 0.225
         }
       ],
-      "novelty": 0.037
+      "is_musical_rest": false,
+      "sync_accent": 0.313,
+      "novelty": 0.037,
+      "melody_sustain_run": 4
     },
     {
       "beat": 23,
@@ -4173,7 +4317,10 @@
           "str": 0.239
         }
       ],
-      "novelty": 0.037
+      "is_musical_rest": false,
+      "sync_accent": 0.37,
+      "novelty": 0.037,
+      "melody_sustain_run": 3
     },
     {
       "beat": 24,
@@ -4252,7 +4399,10 @@
           "str": 0.745
         }
       ],
-      "novelty": 0.08
+      "is_musical_rest": false,
+      "sync_accent": 0.664,
+      "novelty": 0.08,
+      "melody_sustain_run": 2
     },
     {
       "beat": 25,
@@ -4323,7 +4473,10 @@
           "str": 0.119
         }
       ],
-      "novelty": 0.08
+      "is_musical_rest": false,
+      "sync_accent": 0.62,
+      "novelty": 0.08,
+      "melody_sustain_run": 1
     },
     {
       "beat": 26,
@@ -4398,7 +4551,10 @@
           "str": 0.233
         }
       ],
-      "novelty": 0.08
+      "is_musical_rest": false,
+      "sync_accent": 0.26,
+      "novelty": 0.08,
+      "melody_sustain_run": 0
     },
     {
       "beat": 27,
@@ -4473,7 +4629,10 @@
           "str": 0.11
         }
       ],
-      "novelty": 0.08
+      "is_musical_rest": false,
+      "sync_accent": 0.313,
+      "novelty": 0.08,
+      "melody_sustain_run": 3
     },
     {
       "beat": 28,
@@ -4535,7 +4694,10 @@
           "str": 0.095
         }
       ],
-      "novelty": 0.115
+      "is_musical_rest": false,
+      "sync_accent": 0.122,
+      "novelty": 0.115,
+      "melody_sustain_run": 2
     },
     {
       "beat": 29,
@@ -4614,7 +4776,10 @@
           "str": 0.25
         }
       ],
-      "novelty": 0.115
+      "is_musical_rest": false,
+      "sync_accent": 0.309,
+      "novelty": 0.115,
+      "melody_sustain_run": 1
     },
     {
       "beat": 30,
@@ -4693,7 +4858,10 @@
           "str": 0.248
         }
       ],
-      "novelty": 0.115
+      "is_musical_rest": false,
+      "sync_accent": 0.746,
+      "novelty": 0.115,
+      "melody_sustain_run": 0
     },
     {
       "beat": 31,
@@ -4768,7 +4936,10 @@
           "str": 0.154
         }
       ],
-      "novelty": 0.115
+      "is_musical_rest": false,
+      "sync_accent": 0.771,
+      "novelty": 0.115,
+      "melody_sustain_run": 0
     },
     {
       "beat": 32,
@@ -4847,7 +5018,10 @@
           "str": 0.288
         }
       ],
-      "novelty": 0.127
+      "is_musical_rest": false,
+      "sync_accent": 0.65,
+      "novelty": 0.127,
+      "melody_sustain_run": 1
     },
     {
       "beat": 33,
@@ -4914,7 +5088,10 @@
           "str": 0.049
         }
       ],
-      "novelty": 0.127
+      "is_musical_rest": false,
+      "sync_accent": 0.711,
+      "novelty": 0.127,
+      "melody_sustain_run": 0
     },
     {
       "beat": 34,
@@ -4981,7 +5158,10 @@
           "str": 0.089
         }
       ],
-      "novelty": 0.127
+      "is_musical_rest": false,
+      "sync_accent": 0.22,
+      "novelty": 0.127,
+      "melody_sustain_run": 0
     },
     {
       "beat": 35,
@@ -5048,7 +5228,10 @@
           "str": 0.061
         }
       ],
-      "novelty": 0.127
+      "is_musical_rest": false,
+      "sync_accent": 0.385,
+      "novelty": 0.127,
+      "melody_sustain_run": 0
     },
     {
       "beat": 36,
@@ -5119,7 +5302,10 @@
           "str": 0.272
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.229,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 37,
@@ -5194,7 +5380,10 @@
           "str": 0.268
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.473,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 38,
@@ -5265,7 +5454,10 @@
           "str": 0.177
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.31,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 39,
@@ -5344,7 +5536,10 @@
           "str": 0.322
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.654,
+      "novelty": 0.092,
+      "melody_sustain_run": 5
     },
     {
       "beat": 40,
@@ -5419,7 +5614,10 @@
           "str": 0.227
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.504,
+      "novelty": 0.21,
+      "melody_sustain_run": 4
     },
     {
       "beat": 41,
@@ -5486,7 +5684,10 @@
           "str": 0.06
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.69,
+      "novelty": 0.21,
+      "melody_sustain_run": 3
     },
     {
       "beat": 42,
@@ -5561,7 +5762,10 @@
           "str": 0.251
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.286,
+      "novelty": 0.21,
+      "melody_sustain_run": 2
     },
     {
       "beat": 43,
@@ -5636,7 +5840,10 @@
           "str": 0.283
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.379,
+      "novelty": 0.21,
+      "melody_sustain_run": 1
     },
     {
       "beat": 44,
@@ -5707,7 +5914,10 @@
           "str": 0.082
         }
       ],
-      "novelty": 0.182
+      "is_musical_rest": false,
+      "sync_accent": 0.725,
+      "novelty": 0.182,
+      "melody_sustain_run": 0
     },
     {
       "beat": 45,
@@ -5782,7 +5992,10 @@
           "str": 0.794
         }
       ],
-      "novelty": 0.182
+      "is_musical_rest": false,
+      "sync_accent": 0.673,
+      "novelty": 0.182,
+      "melody_sustain_run": 4
     },
     {
       "beat": 46,
@@ -5861,7 +6074,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.182
+      "is_musical_rest": false,
+      "sync_accent": 0.725,
+      "novelty": 0.182,
+      "melody_sustain_run": 3
     },
     {
       "beat": 47,
@@ -5940,7 +6156,10 @@
           "str": 0.581
         }
       ],
-      "novelty": 0.182
+      "is_musical_rest": false,
+      "sync_accent": 0.676,
+      "novelty": 0.182,
+      "melody_sustain_run": 2
     },
     {
       "beat": 48,
@@ -6011,7 +6230,10 @@
           "str": 0.574
         }
       ],
-      "novelty": 0.4
+      "is_musical_rest": false,
+      "sync_accent": 0.464,
+      "novelty": 0.4,
+      "melody_sustain_run": 1
     },
     {
       "beat": 49,
@@ -6086,7 +6308,10 @@
           "str": 0.481
         }
       ],
-      "novelty": 0.4
+      "is_musical_rest": false,
+      "sync_accent": 0.77,
+      "novelty": 0.4,
+      "melody_sustain_run": 0
     },
     {
       "beat": 50,
@@ -6165,7 +6390,10 @@
           "str": 0.552
         }
       ],
-      "novelty": 0.4
+      "is_musical_rest": false,
+      "sync_accent": 0.595,
+      "novelty": 0.4,
+      "melody_sustain_run": 0
     },
     {
       "beat": 51,
@@ -6240,7 +6468,10 @@
           "str": 0.61
         }
       ],
-      "novelty": 0.4
+      "is_musical_rest": false,
+      "sync_accent": 0.507,
+      "novelty": 0.4,
+      "melody_sustain_run": 0
     },
     {
       "beat": 52,
@@ -6319,7 +6550,10 @@
           "str": 0.267
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.805,
+      "novelty": 0.21,
+      "melody_sustain_run": 0
     },
     {
       "beat": 53,
@@ -6394,7 +6628,10 @@
           "str": 0.375
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.664,
+      "novelty": 0.21,
+      "melody_sustain_run": 0
     },
     {
       "beat": 54,
@@ -6465,7 +6702,10 @@
           "str": 0.078
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.358,
+      "novelty": 0.21,
+      "melody_sustain_run": 0
     },
     {
       "beat": 55,
@@ -6544,7 +6784,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.21
+      "is_musical_rest": false,
+      "sync_accent": 0.726,
+      "novelty": 0.21,
+      "melody_sustain_run": 0
     },
     {
       "beat": 56,
@@ -6623,7 +6866,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.042
+      "is_musical_rest": false,
+      "sync_accent": 0.746,
+      "novelty": 0.042,
+      "melody_sustain_run": 1
     },
     {
       "beat": 57,
@@ -6690,7 +6936,10 @@
           "str": 0.122
         }
       ],
-      "novelty": 0.042
+      "is_musical_rest": false,
+      "sync_accent": 0.697,
+      "novelty": 0.042,
+      "melody_sustain_run": 0
     },
     {
       "beat": 58,
@@ -6769,7 +7018,10 @@
           "str": 0.306
         }
       ],
-      "novelty": 0.042
+      "is_musical_rest": false,
+      "sync_accent": 0.429,
+      "novelty": 0.042,
+      "melody_sustain_run": 0
     },
     {
       "beat": 59,
@@ -6840,7 +7092,10 @@
           "str": 0.063
         }
       ],
-      "novelty": 0.042
+      "is_musical_rest": false,
+      "sync_accent": 0.74,
+      "novelty": 0.042,
+      "melody_sustain_run": 0
     },
     {
       "beat": 60,
@@ -6919,7 +7174,10 @@
           "str": 0.224
         }
       ],
-      "novelty": 0.097
+      "is_musical_rest": false,
+      "sync_accent": 0.46,
+      "novelty": 0.097,
+      "melody_sustain_run": 0
     },
     {
       "beat": 61,
@@ -6990,7 +7248,10 @@
           "str": 0.261
         }
       ],
-      "novelty": 0.097
+      "is_musical_rest": false,
+      "sync_accent": 0.627,
+      "novelty": 0.097,
+      "melody_sustain_run": 0
     },
     {
       "beat": 62,
@@ -7061,7 +7322,10 @@
           "str": 0.201
         }
       ],
-      "novelty": 0.097
+      "is_musical_rest": false,
+      "sync_accent": 0.675,
+      "novelty": 0.097,
+      "melody_sustain_run": 0
     },
     {
       "beat": 63,
@@ -7132,7 +7396,10 @@
           "str": 0.181
         }
       ],
-      "novelty": 0.097
+      "is_musical_rest": false,
+      "sync_accent": 0.398,
+      "novelty": 0.097,
+      "melody_sustain_run": 0
     },
     {
       "beat": 64,
@@ -7203,7 +7470,10 @@
           "str": 0.336
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.688,
+      "novelty": 0.061,
+      "melody_sustain_run": 0
     },
     {
       "beat": 65,
@@ -7282,7 +7552,10 @@
           "str": 0.226
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.772,
+      "novelty": 0.061,
+      "melody_sustain_run": 2
     },
     {
       "beat": 66,
@@ -7361,7 +7634,10 @@
           "str": 0.207
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.638,
+      "novelty": 0.061,
+      "melody_sustain_run": 1
     },
     {
       "beat": 67,
@@ -7440,7 +7716,10 @@
           "str": 0.304
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.624,
+      "novelty": 0.061,
+      "melody_sustain_run": 0
     },
     {
       "beat": 68,
@@ -7511,7 +7790,10 @@
           "str": 0.068
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.549,
+      "novelty": 0.096,
+      "melody_sustain_run": 1
     },
     {
       "beat": 69,
@@ -7590,7 +7872,10 @@
           "str": 0.426
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.776,
+      "novelty": 0.096,
+      "melody_sustain_run": 0
     },
     {
       "beat": 70,
@@ -7665,7 +7950,10 @@
           "str": 0.08
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.854,
+      "novelty": 0.096,
+      "melody_sustain_run": 0
     },
     {
       "beat": 71,
@@ -7740,7 +8028,10 @@
           "str": 0.32
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.28,
+      "novelty": 0.096,
+      "melody_sustain_run": 0
     },
     {
       "beat": 72,
@@ -7811,7 +8102,10 @@
           "str": 0.893
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.705,
+      "novelty": 0.211,
+      "melody_sustain_run": 1
     },
     {
       "beat": 73,
@@ -7882,7 +8176,10 @@
           "str": 0.311
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.67,
+      "novelty": 0.211,
+      "melody_sustain_run": 0
     },
     {
       "beat": 74,
@@ -7957,7 +8254,10 @@
           "str": 0.153
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.675,
+      "novelty": 0.211,
+      "melody_sustain_run": 2
     },
     {
       "beat": 75,
@@ -8032,7 +8332,10 @@
           "str": 0.106
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.736,
+      "novelty": 0.211,
+      "melody_sustain_run": 1
     },
     {
       "beat": 76,
@@ -8111,7 +8414,10 @@
           "str": 0.48
         }
       ],
-      "novelty": 0.142
+      "is_musical_rest": false,
+      "sync_accent": 0.735,
+      "novelty": 0.142,
+      "melody_sustain_run": 0
     },
     {
       "beat": 77,
@@ -8182,7 +8488,10 @@
           "str": 0.191
         }
       ],
-      "novelty": 0.142
+      "is_musical_rest": false,
+      "sync_accent": 0.706,
+      "novelty": 0.142,
+      "melody_sustain_run": 0
     },
     {
       "beat": 78,
@@ -8261,7 +8570,10 @@
           "str": 0.585
         }
       ],
-      "novelty": 0.142
+      "is_musical_rest": false,
+      "sync_accent": 0.715,
+      "novelty": 0.142,
+      "melody_sustain_run": 1
     },
     {
       "beat": 79,
@@ -8332,7 +8644,10 @@
           "str": 0.873
         }
       ],
-      "novelty": 0.142
+      "is_musical_rest": false,
+      "sync_accent": 0.71,
+      "novelty": 0.142,
+      "melody_sustain_run": 0
     },
     {
       "beat": 80,
@@ -8403,7 +8718,10 @@
           "str": 0.2
         }
       ],
-      "novelty": 0.283
+      "is_musical_rest": false,
+      "sync_accent": 0.365,
+      "novelty": 0.283,
+      "melody_sustain_run": 1
     },
     {
       "beat": 81,
@@ -8478,7 +8796,10 @@
           "str": 0.305
         }
       ],
-      "novelty": 0.283
+      "is_musical_rest": false,
+      "sync_accent": 0.736,
+      "novelty": 0.283,
+      "melody_sustain_run": 0
     },
     {
       "beat": 82,
@@ -8557,7 +8878,10 @@
           "str": 0.34
         }
       ],
-      "novelty": 0.283
+      "is_musical_rest": false,
+      "sync_accent": 0.545,
+      "novelty": 0.283,
+      "melody_sustain_run": 0
     },
     {
       "beat": 83,
@@ -8624,7 +8948,10 @@
           "str": 0.172
         }
       ],
-      "novelty": 0.283
+      "is_musical_rest": false,
+      "sync_accent": 0.694,
+      "novelty": 0.283,
+      "melody_sustain_run": 0
     },
     {
       "beat": 84,
@@ -8703,7 +9030,10 @@
           "str": 0.54
         }
       ],
-      "novelty": 0.219
+      "is_musical_rest": false,
+      "sync_accent": 0.751,
+      "novelty": 0.219,
+      "melody_sustain_run": 1
     },
     {
       "beat": 85,
@@ -8778,7 +9108,10 @@
           "str": 0.515
         }
       ],
-      "novelty": 0.219
+      "is_musical_rest": false,
+      "sync_accent": 0.696,
+      "novelty": 0.219,
+      "melody_sustain_run": 0
     },
     {
       "beat": 86,
@@ -8857,7 +9190,10 @@
           "str": 0.63
         }
       ],
-      "novelty": 0.219
+      "is_musical_rest": false,
+      "sync_accent": 0.755,
+      "novelty": 0.219,
+      "melody_sustain_run": 0
     },
     {
       "beat": 87,
@@ -8936,7 +9272,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.219
+      "is_musical_rest": false,
+      "sync_accent": 0.794,
+      "novelty": 0.219,
+      "melody_sustain_run": 0
     },
     {
       "beat": 88,
@@ -9007,7 +9346,10 @@
           "str": 0.076
         }
       ],
-      "novelty": 0.166
+      "is_musical_rest": false,
+      "sync_accent": 0.84,
+      "novelty": 0.166,
+      "melody_sustain_run": 1
     },
     {
       "beat": 89,
@@ -9082,7 +9424,10 @@
           "str": 0.208
         }
       ],
-      "novelty": 0.166
+      "is_musical_rest": false,
+      "sync_accent": 0.719,
+      "novelty": 0.166,
+      "melody_sustain_run": 0
     },
     {
       "beat": 90,
@@ -9161,7 +9506,10 @@
           "str": 0.465
         }
       ],
-      "novelty": 0.166
+      "is_musical_rest": false,
+      "sync_accent": 0.504,
+      "novelty": 0.166,
+      "melody_sustain_run": 2
     },
     {
       "beat": 91,
@@ -9236,7 +9584,10 @@
           "str": 0.117
         }
       ],
-      "novelty": 0.166
+      "is_musical_rest": false,
+      "sync_accent": 0.834,
+      "novelty": 0.166,
+      "melody_sustain_run": 1
     },
     {
       "beat": 92,
@@ -9307,7 +9658,10 @@
           "str": 0.117
         }
       ],
-      "novelty": 0.122
+      "is_musical_rest": false,
+      "sync_accent": 0.445,
+      "novelty": 0.122,
+      "melody_sustain_run": 0
     },
     {
       "beat": 93,
@@ -9386,7 +9740,10 @@
           "str": 0.271
         }
       ],
-      "novelty": 0.122
+      "is_musical_rest": false,
+      "sync_accent": 0.74,
+      "novelty": 0.122,
+      "melody_sustain_run": 0
     },
     {
       "beat": 94,
@@ -9453,7 +9810,10 @@
           "str": 0.046
         }
       ],
-      "novelty": 0.122
+      "is_musical_rest": false,
+      "sync_accent": 0.464,
+      "novelty": 0.122,
+      "melody_sustain_run": 0
     },
     {
       "beat": 95,
@@ -9532,7 +9892,10 @@
           "str": 0.868
         }
       ],
-      "novelty": 0.122
+      "is_musical_rest": false,
+      "sync_accent": 0.789,
+      "novelty": 0.122,
+      "melody_sustain_run": 0
     },
     {
       "beat": 96,
@@ -9611,7 +9974,10 @@
           "str": 0.295
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.832,
+      "novelty": 0.077,
+      "melody_sustain_run": 1
     },
     {
       "beat": 97,
@@ -9678,7 +10044,10 @@
           "str": 0.196
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.683,
+      "novelty": 0.077,
+      "melody_sustain_run": 0
     },
     {
       "beat": 98,
@@ -9757,7 +10126,10 @@
           "str": 0.857
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.699,
+      "novelty": 0.077,
+      "melody_sustain_run": 0
     },
     {
       "beat": 99,
@@ -9832,7 +10204,10 @@
           "str": 0.801
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.858,
+      "novelty": 0.077,
+      "melody_sustain_run": 2
     },
     {
       "beat": 100,
@@ -9911,7 +10286,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.102
+      "is_musical_rest": false,
+      "sync_accent": 0.849,
+      "novelty": 0.102,
+      "melody_sustain_run": 1
     },
     {
       "beat": 101,
@@ -9986,7 +10364,10 @@
           "str": 0.131
         }
       ],
-      "novelty": 0.102
+      "is_musical_rest": false,
+      "sync_accent": 0.355,
+      "novelty": 0.102,
+      "melody_sustain_run": 0
     },
     {
       "beat": 102,
@@ -10053,7 +10434,10 @@
           "str": 0.003
         }
       ],
-      "novelty": 0.102
+      "is_musical_rest": true,
+      "sync_accent": 0.187,
+      "novelty": 0.102,
+      "melody_sustain_run": 0
     },
     {
       "beat": 103,
@@ -10128,7 +10512,10 @@
           "str": 0.69
         }
       ],
-      "novelty": 0.102
+      "is_musical_rest": false,
+      "sync_accent": 0.628,
+      "novelty": 0.102,
+      "melody_sustain_run": 0
     },
     {
       "beat": 104,
@@ -10199,7 +10586,10 @@
           "str": 0.195
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.67,
+      "novelty": 0.197,
+      "melody_sustain_run": 2
     },
     {
       "beat": 105,
@@ -10270,7 +10660,10 @@
           "str": 0.066
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.729,
+      "novelty": 0.197,
+      "melody_sustain_run": 1
     },
     {
       "beat": 106,
@@ -10345,7 +10738,10 @@
           "str": 0.103
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.728,
+      "novelty": 0.197,
+      "melody_sustain_run": 0
     },
     {
       "beat": 107,
@@ -10420,7 +10816,10 @@
           "str": 0.149
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.745,
+      "novelty": 0.197,
+      "melody_sustain_run": 1
     },
     {
       "beat": 108,
@@ -10499,7 +10898,10 @@
           "str": 0.717
         }
       ],
-      "novelty": 0.143
+      "is_musical_rest": false,
+      "sync_accent": 0.767,
+      "novelty": 0.143,
+      "melody_sustain_run": 0
     },
     {
       "beat": 109,
@@ -10578,7 +10980,10 @@
           "str": 0.299
         }
       ],
-      "novelty": 0.143
+      "is_musical_rest": false,
+      "sync_accent": 0.612,
+      "novelty": 0.143,
+      "melody_sustain_run": 0
     },
     {
       "beat": 110,
@@ -10657,7 +11062,10 @@
           "str": 0.328
         }
       ],
-      "novelty": 0.143
+      "is_musical_rest": false,
+      "sync_accent": 0.726,
+      "novelty": 0.143,
+      "melody_sustain_run": 2
     },
     {
       "beat": 111,
@@ -10736,7 +11144,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.143
+      "is_musical_rest": false,
+      "sync_accent": 0.802,
+      "novelty": 0.143,
+      "melody_sustain_run": 1
     },
     {
       "beat": 112,
@@ -10807,7 +11218,10 @@
           "str": 0.12
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.723,
+      "novelty": 0.198,
+      "melody_sustain_run": 0
     },
     {
       "beat": 113,
@@ -10886,7 +11300,10 @@
           "str": 0.658
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.602,
+      "novelty": 0.198,
+      "melody_sustain_run": 0
     },
     {
       "beat": 114,
@@ -10957,7 +11374,10 @@
           "str": 0.09
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.527,
+      "novelty": 0.198,
+      "melody_sustain_run": 0
     },
     {
       "beat": 115,
@@ -11036,7 +11456,10 @@
           "str": 0.385
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.436,
+      "novelty": 0.198,
+      "melody_sustain_run": 0
     },
     {
       "beat": 116,
@@ -11111,7 +11534,10 @@
           "str": 0.127
         }
       ],
-      "novelty": 0.078
+      "is_musical_rest": false,
+      "sync_accent": 0.731,
+      "novelty": 0.078,
+      "melody_sustain_run": 0
     },
     {
       "beat": 117,
@@ -11186,7 +11612,10 @@
           "str": 0.322
         }
       ],
-      "novelty": 0.078
+      "is_musical_rest": false,
+      "sync_accent": 0.279,
+      "novelty": 0.078,
+      "melody_sustain_run": 0
     },
     {
       "beat": 118,
@@ -11265,7 +11694,10 @@
           "str": 0.274
         }
       ],
-      "novelty": 0.078
+      "is_musical_rest": false,
+      "sync_accent": 0.29,
+      "novelty": 0.078,
+      "melody_sustain_run": 0
     },
     {
       "beat": 119,
@@ -11340,7 +11772,10 @@
           "str": 0.445
         }
       ],
-      "novelty": 0.078
+      "is_musical_rest": false,
+      "sync_accent": 0.375,
+      "novelty": 0.078,
+      "melody_sustain_run": 0
     },
     {
       "beat": 120,
@@ -11415,7 +11850,10 @@
           "str": 0.404
         }
       ],
-      "novelty": 0.152
+      "is_musical_rest": false,
+      "sync_accent": 0.754,
+      "novelty": 0.152,
+      "melody_sustain_run": 0
     },
     {
       "beat": 121,
@@ -11494,7 +11932,10 @@
           "str": 0.3
         }
       ],
-      "novelty": 0.152
+      "is_musical_rest": false,
+      "sync_accent": 0.839,
+      "novelty": 0.152,
+      "melody_sustain_run": 1
     },
     {
       "beat": 122,
@@ -11569,7 +12010,10 @@
           "str": 0.584
         }
       ],
-      "novelty": 0.152
+      "is_musical_rest": false,
+      "sync_accent": 0.685,
+      "novelty": 0.152,
+      "melody_sustain_run": 0
     },
     {
       "beat": 123,
@@ -11648,7 +12092,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.152
+      "is_musical_rest": false,
+      "sync_accent": 0.747,
+      "novelty": 0.152,
+      "melody_sustain_run": 1
     },
     {
       "beat": 124,
@@ -11723,7 +12170,10 @@
           "str": 0.166
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.696,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 125,
@@ -11802,7 +12252,10 @@
           "str": 0.251
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.596,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 126,
@@ -11877,7 +12330,10 @@
           "str": 0.912
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.708,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 127,
@@ -11948,7 +12404,10 @@
           "str": 0.518
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.698,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 128,
@@ -12019,7 +12478,10 @@
           "str": 0.157
         }
       ],
-      "novelty": 0.073
+      "is_musical_rest": false,
+      "sync_accent": 0.702,
+      "novelty": 0.073,
+      "melody_sustain_run": 0
     },
     {
       "beat": 129,
@@ -12098,7 +12560,10 @@
           "str": 0.237
         }
       ],
-      "novelty": 0.073
+      "is_musical_rest": false,
+      "sync_accent": 0.637,
+      "novelty": 0.073,
+      "melody_sustain_run": 1
     },
     {
       "beat": 130,
@@ -12173,7 +12638,10 @@
           "str": 0.103
         }
       ],
-      "novelty": 0.073
+      "is_musical_rest": false,
+      "sync_accent": 0.694,
+      "novelty": 0.073,
+      "melody_sustain_run": 0
     },
     {
       "beat": 131,
@@ -12252,7 +12720,10 @@
           "str": 0.564
         }
       ],
-      "novelty": 0.073
+      "is_musical_rest": false,
+      "sync_accent": 0.738,
+      "novelty": 0.073,
+      "melody_sustain_run": 0
     },
     {
       "beat": 132,
@@ -12331,7 +12802,10 @@
           "str": 0.244
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.758,
+      "novelty": 0.085,
+      "melody_sustain_run": 0
     },
     {
       "beat": 133,
@@ -12402,7 +12876,10 @@
           "str": 0.342
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.288,
+      "novelty": 0.085,
+      "melody_sustain_run": 0
     },
     {
       "beat": 134,
@@ -12473,7 +12950,10 @@
           "str": 0.195
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.72,
+      "novelty": 0.085,
+      "melody_sustain_run": 0
     },
     {
       "beat": 135,
@@ -12544,7 +13024,10 @@
           "str": 0.217
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.367,
+      "novelty": 0.085,
+      "melody_sustain_run": 0
     },
     {
       "beat": 136,
@@ -12619,7 +13102,10 @@
           "str": 0.279
         }
       ],
-      "novelty": 0.066
+      "is_musical_rest": false,
+      "sync_accent": 0.624,
+      "novelty": 0.066,
+      "melody_sustain_run": 0
     },
     {
       "beat": 137,
@@ -12698,7 +13184,10 @@
           "str": 0.461
         }
       ],
-      "novelty": 0.066
+      "is_musical_rest": false,
+      "sync_accent": 0.589,
+      "novelty": 0.066,
+      "melody_sustain_run": 0
     },
     {
       "beat": 138,
@@ -12777,7 +13266,10 @@
           "str": 0.498
         }
       ],
-      "novelty": 0.066
+      "is_musical_rest": false,
+      "sync_accent": 0.685,
+      "novelty": 0.066,
+      "melody_sustain_run": 0
     },
     {
       "beat": 139,
@@ -12856,7 +13348,10 @@
           "str": 0.435
         }
       ],
-      "novelty": 0.066
+      "is_musical_rest": false,
+      "sync_accent": 0.747,
+      "novelty": 0.066,
+      "melody_sustain_run": 1
     },
     {
       "beat": 140,
@@ -12931,7 +13426,10 @@
           "str": 0.193
         }
       ],
-      "novelty": 0.335
+      "is_musical_rest": false,
+      "sync_accent": 0.474,
+      "novelty": 0.335,
+      "melody_sustain_run": 0
     },
     {
       "beat": 141,
@@ -13006,7 +13504,10 @@
           "str": 0.208
         }
       ],
-      "novelty": 0.335
+      "is_musical_rest": false,
+      "sync_accent": 0.656,
+      "novelty": 0.335,
+      "melody_sustain_run": 0
     },
     {
       "beat": 142,
@@ -13073,7 +13574,10 @@
           "str": 0.108
         }
       ],
-      "novelty": 0.335
+      "is_musical_rest": false,
+      "sync_accent": 0.686,
+      "novelty": 0.335,
+      "melody_sustain_run": 0
     },
     {
       "beat": 143,
@@ -13140,7 +13644,10 @@
           "str": 0.109
         }
       ],
-      "novelty": 0.335
+      "is_musical_rest": false,
+      "sync_accent": 0.695,
+      "novelty": 0.335,
+      "melody_sustain_run": 0
     },
     {
       "beat": 144,
@@ -13207,7 +13714,10 @@
           "str": 0.778
         }
       ],
-      "novelty": 0.742
+      "is_musical_rest": false,
+      "sync_accent": 0.577,
+      "novelty": 0.742,
+      "melody_sustain_run": 0
     },
     {
       "beat": 145,
@@ -13278,7 +13788,10 @@
           "str": 0.009
         }
       ],
-      "novelty": 0.742
+      "is_musical_rest": false,
+      "sync_accent": 0.562,
+      "novelty": 0.742,
+      "melody_sustain_run": 0
     },
     {
       "beat": 146,
@@ -13353,7 +13866,10 @@
           "str": 0.139
         }
       ],
-      "novelty": 0.742
+      "is_musical_rest": false,
+      "sync_accent": 0.222,
+      "novelty": 0.742,
+      "melody_sustain_run": 0
     },
     {
       "beat": 147,
@@ -13432,7 +13948,10 @@
           "str": 0.608
         }
       ],
-      "novelty": 0.742
+      "is_musical_rest": false,
+      "sync_accent": 0.678,
+      "novelty": 0.742,
+      "melody_sustain_run": 0
     },
     {
       "beat": 148,
@@ -13511,7 +14030,10 @@
           "str": 0.275
         }
       ],
-      "novelty": 0.449
+      "is_musical_rest": false,
+      "sync_accent": 0.64,
+      "novelty": 0.449,
+      "melody_sustain_run": 0
     },
     {
       "beat": 149,
@@ -13586,7 +14108,10 @@
           "str": 0.372
         }
       ],
-      "novelty": 0.449
+      "is_musical_rest": false,
+      "sync_accent": 0.335,
+      "novelty": 0.449,
+      "melody_sustain_run": 0
     },
     {
       "beat": 150,
@@ -13657,7 +14182,10 @@
           "str": 0.102
         }
       ],
-      "novelty": 0.449
+      "is_musical_rest": true,
+      "sync_accent": 0.174,
+      "novelty": 0.449,
+      "melody_sustain_run": 0
     },
     {
       "beat": 151,
@@ -13728,7 +14256,10 @@
           "str": 0.131
         }
       ],
-      "novelty": 0.449
+      "is_musical_rest": false,
+      "sync_accent": 0.782,
+      "novelty": 0.449,
+      "melody_sustain_run": 0
     },
     {
       "beat": 152,
@@ -13803,7 +14334,10 @@
           "str": 0.291
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.593,
+      "novelty": 0.193,
+      "melody_sustain_run": 1
     },
     {
       "beat": 153,
@@ -13882,7 +14416,10 @@
           "str": 0.446
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.386,
+      "novelty": 0.193,
+      "melody_sustain_run": 0
     },
     {
       "beat": 154,
@@ -13944,7 +14481,10 @@
           "str": 0.192
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": true,
+      "sync_accent": 0.151,
+      "novelty": 0.193,
+      "melody_sustain_run": 0
     },
     {
       "beat": 155,
@@ -14019,7 +14559,10 @@
           "str": 0.051
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.706,
+      "novelty": 0.193,
+      "melody_sustain_run": 0
     },
     {
       "beat": 156,
@@ -14098,7 +14641,10 @@
           "str": 0.348
         }
       ],
-      "novelty": 0.414
+      "is_musical_rest": false,
+      "sync_accent": 0.543,
+      "novelty": 0.414,
+      "melody_sustain_run": 0
     },
     {
       "beat": 157,
@@ -14160,7 +14706,10 @@
           "str": 0.12
         }
       ],
-      "novelty": 0.414
+      "is_musical_rest": false,
+      "sync_accent": 0.144,
+      "novelty": 0.414,
+      "melody_sustain_run": 0
     },
     {
       "beat": 158,
@@ -14222,7 +14771,10 @@
           "str": 0.139
         }
       ],
-      "novelty": 0.414
+      "is_musical_rest": false,
+      "sync_accent": 0.143,
+      "novelty": 0.414,
+      "melody_sustain_run": 0
     },
     {
       "beat": 159,
@@ -14297,7 +14849,10 @@
           "str": 0.473
         }
       ],
-      "novelty": 0.414
+      "is_musical_rest": false,
+      "sync_accent": 0.454,
+      "novelty": 0.414,
+      "melody_sustain_run": 0
     },
     {
       "beat": 160,
@@ -14359,7 +14914,10 @@
           "str": 0.147
         }
       ],
-      "novelty": 0.374
+      "is_musical_rest": true,
+      "sync_accent": 0.218,
+      "novelty": 0.374,
+      "melody_sustain_run": 0
     },
     {
       "beat": 161,
@@ -14426,7 +14984,10 @@
           "str": 0.086
         }
       ],
-      "novelty": 0.374
+      "is_musical_rest": false,
+      "sync_accent": 0.414,
+      "novelty": 0.374,
+      "melody_sustain_run": 0
     },
     {
       "beat": 162,
@@ -14488,7 +15049,10 @@
           "str": 0.066
         }
       ],
-      "novelty": 0.374
+      "is_musical_rest": true,
+      "sync_accent": 0.191,
+      "novelty": 0.374,
+      "melody_sustain_run": 0
     },
     {
       "beat": 163,
@@ -14563,7 +15127,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.374
+      "is_musical_rest": false,
+      "sync_accent": 0.826,
+      "novelty": 0.374,
+      "melody_sustain_run": 0
     },
     {
       "beat": 164,
@@ -14634,7 +15201,10 @@
           "str": 0.786
         }
       ],
-      "novelty": 0.606
+      "is_musical_rest": false,
+      "sync_accent": 0.838,
+      "novelty": 0.606,
+      "melody_sustain_run": 0
     },
     {
       "beat": 165,
@@ -14713,7 +15283,10 @@
           "str": 0.524
         }
       ],
-      "novelty": 0.606
+      "is_musical_rest": false,
+      "sync_accent": 0.897,
+      "novelty": 0.606,
+      "melody_sustain_run": 14
     },
     {
       "beat": 166,
@@ -14788,7 +15361,10 @@
           "str": 0.188
         }
       ],
-      "novelty": 0.606
+      "is_musical_rest": false,
+      "sync_accent": 0.689,
+      "novelty": 0.606,
+      "melody_sustain_run": 13
     },
     {
       "beat": 167,
@@ -14859,7 +15435,10 @@
           "str": 0.217
         }
       ],
-      "novelty": 0.606
+      "is_musical_rest": false,
+      "sync_accent": 0.355,
+      "novelty": 0.606,
+      "melody_sustain_run": 12
     },
     {
       "beat": 168,
@@ -14938,7 +15517,10 @@
           "str": 0.239
         }
       ],
-      "novelty": 0.426
+      "is_musical_rest": false,
+      "sync_accent": 0.657,
+      "novelty": 0.426,
+      "melody_sustain_run": 11
     },
     {
       "beat": 169,
@@ -15013,7 +15595,10 @@
           "str": 0.318
         }
       ],
-      "novelty": 0.426
+      "is_musical_rest": false,
+      "sync_accent": 0.38,
+      "novelty": 0.426,
+      "melody_sustain_run": 10
     },
     {
       "beat": 170,
@@ -15084,7 +15669,10 @@
           "str": 0.134
         }
       ],
-      "novelty": 0.426
+      "is_musical_rest": false,
+      "sync_accent": 0.494,
+      "novelty": 0.426,
+      "melody_sustain_run": 9
     },
     {
       "beat": 171,
@@ -15155,7 +15743,10 @@
           "str": 0.368
         }
       ],
-      "novelty": 0.426
+      "is_musical_rest": false,
+      "sync_accent": 0.673,
+      "novelty": 0.426,
+      "melody_sustain_run": 8
     },
     {
       "beat": 172,
@@ -15234,7 +15825,10 @@
           "str": 0.319
         }
       ],
-      "novelty": 0.104
+      "is_musical_rest": false,
+      "sync_accent": 0.505,
+      "novelty": 0.104,
+      "melody_sustain_run": 7
     },
     {
       "beat": 173,
@@ -15305,7 +15899,10 @@
           "str": 0.17
         }
       ],
-      "novelty": 0.104
+      "is_musical_rest": false,
+      "sync_accent": 0.8,
+      "novelty": 0.104,
+      "melody_sustain_run": 6
     },
     {
       "beat": 174,
@@ -15384,7 +15981,10 @@
           "str": 0.37
         }
       ],
-      "novelty": 0.104
+      "is_musical_rest": false,
+      "sync_accent": 0.752,
+      "novelty": 0.104,
+      "melody_sustain_run": 5
     },
     {
       "beat": 175,
@@ -15459,7 +16059,10 @@
           "str": 0.166
         }
       ],
-      "novelty": 0.104
+      "is_musical_rest": false,
+      "sync_accent": 0.429,
+      "novelty": 0.104,
+      "melody_sustain_run": 4
     },
     {
       "beat": 176,
@@ -15538,7 +16141,10 @@
           "str": 0.818
         }
       ],
-      "novelty": 0.124
+      "is_musical_rest": false,
+      "sync_accent": 0.791,
+      "novelty": 0.124,
+      "melody_sustain_run": 3
     },
     {
       "beat": 177,
@@ -15617,7 +16223,10 @@
           "str": 0.248
         }
       ],
-      "novelty": 0.124
+      "is_musical_rest": false,
+      "sync_accent": 0.794,
+      "novelty": 0.124,
+      "melody_sustain_run": 2
     },
     {
       "beat": 178,
@@ -15696,7 +16305,10 @@
           "str": 0.723
         }
       ],
-      "novelty": 0.124
+      "is_musical_rest": false,
+      "sync_accent": 0.63,
+      "novelty": 0.124,
+      "melody_sustain_run": 1
     },
     {
       "beat": 179,
@@ -15775,7 +16387,10 @@
           "str": 0.893
         }
       ],
-      "novelty": 0.124
+      "is_musical_rest": false,
+      "sync_accent": 0.693,
+      "novelty": 0.124,
+      "melody_sustain_run": 0
     },
     {
       "beat": 180,
@@ -15850,7 +16465,10 @@
           "str": 0.516
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.754,
+      "novelty": 0.061,
+      "melody_sustain_run": 43
     },
     {
       "beat": 181,
@@ -15921,7 +16539,10 @@
           "str": 0.113
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.804,
+      "novelty": 0.061,
+      "melody_sustain_run": 42
     },
     {
       "beat": 182,
@@ -16000,7 +16621,10 @@
           "str": 0.769
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.723,
+      "novelty": 0.061,
+      "melody_sustain_run": 41
     },
     {
       "beat": 183,
@@ -16075,7 +16699,10 @@
           "str": 0.286
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.436,
+      "novelty": 0.061,
+      "melody_sustain_run": 40
     },
     {
       "beat": 184,
@@ -16154,7 +16781,10 @@
           "str": 0.519
         }
       ],
-      "novelty": 0.141
+      "is_musical_rest": false,
+      "sync_accent": 0.598,
+      "novelty": 0.141,
+      "melody_sustain_run": 39
     },
     {
       "beat": 185,
@@ -16233,7 +16863,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.141
+      "is_musical_rest": false,
+      "sync_accent": 0.743,
+      "novelty": 0.141,
+      "melody_sustain_run": 38
     },
     {
       "beat": 186,
@@ -16312,7 +16945,10 @@
           "str": 0.376
         }
       ],
-      "novelty": 0.141
+      "is_musical_rest": false,
+      "sync_accent": 0.746,
+      "novelty": 0.141,
+      "melody_sustain_run": 37
     },
     {
       "beat": 187,
@@ -16387,7 +17023,10 @@
           "str": 0.209
         }
       ],
-      "novelty": 0.141
+      "is_musical_rest": false,
+      "sync_accent": 0.458,
+      "novelty": 0.141,
+      "melody_sustain_run": 36
     },
     {
       "beat": 188,
@@ -16466,7 +17105,10 @@
           "str": 0.357
         }
       ],
-      "novelty": 0.147
+      "is_musical_rest": false,
+      "sync_accent": 0.664,
+      "novelty": 0.147,
+      "melody_sustain_run": 35
     },
     {
       "beat": 189,
@@ -16541,7 +17183,10 @@
           "str": 0.071
         }
       ],
-      "novelty": 0.147
+      "is_musical_rest": false,
+      "sync_accent": 0.767,
+      "novelty": 0.147,
+      "melody_sustain_run": 34
     },
     {
       "beat": 190,
@@ -16620,7 +17265,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.147
+      "is_musical_rest": false,
+      "sync_accent": 0.741,
+      "novelty": 0.147,
+      "melody_sustain_run": 33
     },
     {
       "beat": 191,
@@ -16699,7 +17347,10 @@
           "str": 0.499
         }
       ],
-      "novelty": 0.147
+      "is_musical_rest": false,
+      "sync_accent": 0.639,
+      "novelty": 0.147,
+      "melody_sustain_run": 32
     },
     {
       "beat": 192,
@@ -16770,7 +17421,10 @@
           "str": 0.141
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.601,
+      "novelty": 0.125,
+      "melody_sustain_run": 31
     },
     {
       "beat": 193,
@@ -16849,7 +17503,10 @@
           "str": 0.589
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.801,
+      "novelty": 0.125,
+      "melody_sustain_run": 30
     },
     {
       "beat": 194,
@@ -16924,7 +17581,10 @@
           "str": 0.092
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.57,
+      "novelty": 0.125,
+      "melody_sustain_run": 29
     },
     {
       "beat": 195,
@@ -16999,7 +17659,10 @@
           "str": 0.677
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.668,
+      "novelty": 0.125,
+      "melody_sustain_run": 28
     },
     {
       "beat": 196,
@@ -17074,7 +17737,10 @@
           "str": 0.361
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.731,
+      "novelty": 0.086,
+      "melody_sustain_run": 27
     },
     {
       "beat": 197,
@@ -17153,7 +17819,10 @@
           "str": 0.231
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.489,
+      "novelty": 0.086,
+      "melody_sustain_run": 26
     },
     {
       "beat": 198,
@@ -17228,7 +17897,10 @@
           "str": 0.154
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.742,
+      "novelty": 0.086,
+      "melody_sustain_run": 25
     },
     {
       "beat": 199,
@@ -17307,7 +17979,10 @@
           "str": 0.27
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.734,
+      "novelty": 0.086,
+      "melody_sustain_run": 24
     },
     {
       "beat": 200,
@@ -17386,7 +18061,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.116
+      "is_musical_rest": false,
+      "sync_accent": 0.775,
+      "novelty": 0.116,
+      "melody_sustain_run": 23
     },
     {
       "beat": 201,
@@ -17461,7 +18139,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.116
+      "is_musical_rest": false,
+      "sync_accent": 0.695,
+      "novelty": 0.116,
+      "melody_sustain_run": 22
     },
     {
       "beat": 202,
@@ -17540,7 +18221,10 @@
           "str": 0.582
         }
       ],
-      "novelty": 0.116
+      "is_musical_rest": false,
+      "sync_accent": 0.745,
+      "novelty": 0.116,
+      "melody_sustain_run": 21
     },
     {
       "beat": 203,
@@ -17619,7 +18303,10 @@
           "str": 0.311
         }
       ],
-      "novelty": 0.116
+      "is_musical_rest": false,
+      "sync_accent": 0.747,
+      "novelty": 0.116,
+      "melody_sustain_run": 20
     },
     {
       "beat": 204,
@@ -17681,7 +18368,10 @@
           "str": 0.171
         }
       ],
-      "novelty": 0.119
+      "is_musical_rest": false,
+      "sync_accent": 0.157,
+      "novelty": 0.119,
+      "melody_sustain_run": 19
     },
     {
       "beat": 205,
@@ -17756,7 +18446,10 @@
           "str": 0.195
         }
       ],
-      "novelty": 0.119
+      "is_musical_rest": false,
+      "sync_accent": 0.686,
+      "novelty": 0.119,
+      "melody_sustain_run": 18
     },
     {
       "beat": 206,
@@ -17835,7 +18528,10 @@
           "str": 0.404
         }
       ],
-      "novelty": 0.119
+      "is_musical_rest": false,
+      "sync_accent": 0.769,
+      "novelty": 0.119,
+      "melody_sustain_run": 17
     },
     {
       "beat": 207,
@@ -17914,7 +18610,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.119
+      "is_musical_rest": false,
+      "sync_accent": 0.801,
+      "novelty": 0.119,
+      "melody_sustain_run": 16
     },
     {
       "beat": 208,
@@ -17993,7 +18692,10 @@
           "str": 0.238
         }
       ],
-      "novelty": 0.123
+      "is_musical_rest": false,
+      "sync_accent": 0.511,
+      "novelty": 0.123,
+      "melody_sustain_run": 15
     },
     {
       "beat": 209,
@@ -18068,7 +18770,10 @@
           "str": 0.36
         }
       ],
-      "novelty": 0.123
+      "is_musical_rest": false,
+      "sync_accent": 0.754,
+      "novelty": 0.123,
+      "melody_sustain_run": 14
     },
     {
       "beat": 210,
@@ -18147,7 +18852,10 @@
           "str": 0.395
         }
       ],
-      "novelty": 0.123
+      "is_musical_rest": false,
+      "sync_accent": 0.623,
+      "novelty": 0.123,
+      "melody_sustain_run": 13
     },
     {
       "beat": 211,
@@ -18226,7 +18934,10 @@
           "str": 0.385
         }
       ],
-      "novelty": 0.123
+      "is_musical_rest": false,
+      "sync_accent": 0.528,
+      "novelty": 0.123,
+      "melody_sustain_run": 12
     },
     {
       "beat": 212,
@@ -18301,7 +19012,10 @@
           "str": 0.317
         }
       ],
-      "novelty": 0.151
+      "is_musical_rest": false,
+      "sync_accent": 0.671,
+      "novelty": 0.151,
+      "melody_sustain_run": 11
     },
     {
       "beat": 213,
@@ -18372,7 +19086,10 @@
           "str": 0.122
         }
       ],
-      "novelty": 0.151
+      "is_musical_rest": false,
+      "sync_accent": 0.759,
+      "novelty": 0.151,
+      "melody_sustain_run": 10
     },
     {
       "beat": 214,
@@ -18447,7 +19164,10 @@
           "str": 0.508
         }
       ],
-      "novelty": 0.151
+      "is_musical_rest": false,
+      "sync_accent": 0.731,
+      "novelty": 0.151,
+      "melody_sustain_run": 9
     },
     {
       "beat": 215,
@@ -18526,7 +19246,10 @@
           "str": 0.766
         }
       ],
-      "novelty": 0.151
+      "is_musical_rest": false,
+      "sync_accent": 0.774,
+      "novelty": 0.151,
+      "melody_sustain_run": 8
     },
     {
       "beat": 216,
@@ -18597,7 +19320,10 @@
           "str": 0.776
         }
       ],
-      "novelty": 0.19
+      "is_musical_rest": false,
+      "sync_accent": 0.591,
+      "novelty": 0.19,
+      "melody_sustain_run": 7
     },
     {
       "beat": 217,
@@ -18676,7 +19402,10 @@
           "str": 0.301
         }
       ],
-      "novelty": 0.19
+      "is_musical_rest": false,
+      "sync_accent": 0.691,
+      "novelty": 0.19,
+      "melody_sustain_run": 6
     },
     {
       "beat": 218,
@@ -18747,7 +19476,10 @@
           "str": 0.157
         }
       ],
-      "novelty": 0.19
+      "is_musical_rest": false,
+      "sync_accent": 0.41,
+      "novelty": 0.19,
+      "melody_sustain_run": 5
     },
     {
       "beat": 219,
@@ -18822,7 +19554,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.19
+      "is_musical_rest": false,
+      "sync_accent": 0.714,
+      "novelty": 0.19,
+      "melody_sustain_run": 4
     },
     {
       "beat": 220,
@@ -18901,7 +19636,10 @@
           "str": 0.525
         }
       ],
-      "novelty": 0.303
+      "is_musical_rest": false,
+      "sync_accent": 0.879,
+      "novelty": 0.303,
+      "melody_sustain_run": 3
     },
     {
       "beat": 221,
@@ -18980,7 +19718,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.303
+      "is_musical_rest": false,
+      "sync_accent": 0.808,
+      "novelty": 0.303,
+      "melody_sustain_run": 2
     },
     {
       "beat": 222,
@@ -19051,7 +19792,10 @@
           "str": 0.088
         }
       ],
-      "novelty": 0.303
+      "is_musical_rest": false,
+      "sync_accent": 0.636,
+      "novelty": 0.303,
+      "melody_sustain_run": 1
     },
     {
       "beat": 223,
@@ -19126,7 +19870,10 @@
           "str": 0.15
         }
       ],
-      "novelty": 0.303
+      "is_musical_rest": false,
+      "sync_accent": 0.542,
+      "novelty": 0.303,
+      "melody_sustain_run": 0
     },
     {
       "beat": 224,
@@ -19205,7 +19952,10 @@
           "str": 0.604
         }
       ],
-      "novelty": 0.48
+      "is_musical_rest": false,
+      "sync_accent": 0.823,
+      "novelty": 0.48,
+      "melody_sustain_run": 0
     },
     {
       "beat": 225,
@@ -19280,7 +20030,10 @@
           "str": 0.244
         }
       ],
-      "novelty": 0.48
+      "is_musical_rest": false,
+      "sync_accent": 0.844,
+      "novelty": 0.48,
+      "melody_sustain_run": 0
     },
     {
       "beat": 226,
@@ -19359,7 +20112,10 @@
           "str": 0.492
         }
       ],
-      "novelty": 0.48
+      "is_musical_rest": false,
+      "sync_accent": 0.833,
+      "novelty": 0.48,
+      "melody_sustain_run": 0
     },
     {
       "beat": 227,
@@ -19434,7 +20190,10 @@
           "str": 0.752
         }
       ],
-      "novelty": 0.48
+      "is_musical_rest": false,
+      "sync_accent": 0.605,
+      "novelty": 0.48,
+      "melody_sustain_run": 0
     },
     {
       "beat": 228,
@@ -19513,7 +20272,10 @@
           "str": 0.206
         }
       ],
-      "novelty": 0.354
+      "is_musical_rest": false,
+      "sync_accent": 0.838,
+      "novelty": 0.354,
+      "melody_sustain_run": 0
     },
     {
       "beat": 229,
@@ -19588,7 +20350,10 @@
           "str": 0.236
         }
       ],
-      "novelty": 0.354
+      "is_musical_rest": false,
+      "sync_accent": 0.76,
+      "novelty": 0.354,
+      "melody_sustain_run": 1
     },
     {
       "beat": 230,
@@ -19667,7 +20432,10 @@
           "str": 0.41
         }
       ],
-      "novelty": 0.354
+      "is_musical_rest": false,
+      "sync_accent": 0.749,
+      "novelty": 0.354,
+      "melody_sustain_run": 0
     },
     {
       "beat": 231,
@@ -19746,7 +20514,10 @@
           "str": 0.548
         }
       ],
-      "novelty": 0.354
+      "is_musical_rest": false,
+      "sync_accent": 0.451,
+      "novelty": 0.354,
+      "melody_sustain_run": 0
     },
     {
       "beat": 232,
@@ -19821,7 +20592,10 @@
           "str": 0.064
         }
       ],
-      "novelty": 0.788
+      "is_musical_rest": false,
+      "sync_accent": 0.738,
+      "novelty": 0.788,
+      "melody_sustain_run": 0
     },
     {
       "beat": 233,
@@ -19900,7 +20674,10 @@
           "str": 0.401
         }
       ],
-      "novelty": 0.788
+      "is_musical_rest": false,
+      "sync_accent": 0.862,
+      "novelty": 0.788,
+      "melody_sustain_run": 1
     },
     {
       "beat": 234,
@@ -19979,7 +20756,10 @@
           "str": 0.441
         }
       ],
-      "novelty": 0.788
+      "is_musical_rest": false,
+      "sync_accent": 0.598,
+      "novelty": 0.788,
+      "melody_sustain_run": 0
     },
     {
       "beat": 235,
@@ -20054,7 +20834,10 @@
           "str": 0.677
         }
       ],
-      "novelty": 0.788
+      "is_musical_rest": false,
+      "sync_accent": 0.682,
+      "novelty": 0.788,
+      "melody_sustain_run": 0
     },
     {
       "beat": 236,
@@ -20133,7 +20916,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.937
+      "is_musical_rest": false,
+      "sync_accent": 0.878,
+      "novelty": 0.937,
+      "melody_sustain_run": 8
     },
     {
       "beat": 237,
@@ -20212,7 +20998,10 @@
           "str": 0.4
         }
       ],
-      "novelty": 0.937
+      "is_musical_rest": false,
+      "sync_accent": 0.622,
+      "novelty": 0.937,
+      "melody_sustain_run": 7
     },
     {
       "beat": 238,
@@ -20291,7 +21080,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.937
+      "is_musical_rest": false,
+      "sync_accent": 0.59,
+      "novelty": 0.937,
+      "melody_sustain_run": 6
     },
     {
       "beat": 239,
@@ -20370,7 +21162,10 @@
           "str": 0.838
         }
       ],
-      "novelty": 0.937
+      "is_musical_rest": false,
+      "sync_accent": 0.593,
+      "novelty": 0.937,
+      "melody_sustain_run": 5
     },
     {
       "beat": 240,
@@ -20449,7 +21244,10 @@
           "str": 0.681
         }
       ],
-      "novelty": 0.399
+      "is_musical_rest": false,
+      "sync_accent": 0.744,
+      "novelty": 0.399,
+      "melody_sustain_run": 4
     },
     {
       "beat": 241,
@@ -20528,7 +21326,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.399
+      "is_musical_rest": false,
+      "sync_accent": 0.7,
+      "novelty": 0.399,
+      "melody_sustain_run": 3
     },
     {
       "beat": 242,
@@ -20607,7 +21408,10 @@
           "str": 0.351
         }
       ],
-      "novelty": 0.399
+      "is_musical_rest": false,
+      "sync_accent": 0.681,
+      "novelty": 0.399,
+      "melody_sustain_run": 2
     },
     {
       "beat": 243,
@@ -20686,7 +21490,10 @@
           "str": 0.275
         }
       ],
-      "novelty": 0.399
+      "is_musical_rest": false,
+      "sync_accent": 0.817,
+      "novelty": 0.399,
+      "melody_sustain_run": 1
     },
     {
       "beat": 244,
@@ -20753,7 +21560,10 @@
           "str": 0.036
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": false,
+      "sync_accent": 0.486,
+      "novelty": 1.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 245,
@@ -20815,7 +21625,10 @@
           "str": 0.033
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": true,
+      "sync_accent": 0.046,
+      "novelty": 1.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 246,
@@ -20877,7 +21690,10 @@
           "str": 0.065
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": true,
+      "sync_accent": 0.045,
+      "novelty": 1.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 247,
@@ -20939,7 +21755,10 @@
           "str": 0.067
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": true,
+      "sync_accent": 0.103,
+      "novelty": 1.0,
+      "melody_sustain_run": 0
     },
     {
       "beat": 248,
@@ -21006,7 +21825,10 @@
           "str": 0.144
         }
       ],
-      "novelty": 0.391
+      "is_musical_rest": false,
+      "sync_accent": 0.35,
+      "novelty": 0.391,
+      "melody_sustain_run": 3
     },
     {
       "beat": 249,
@@ -21073,7 +21895,10 @@
           "str": 0.122
         }
       ],
-      "novelty": 0.391
+      "is_musical_rest": false,
+      "sync_accent": 0.717,
+      "novelty": 0.391,
+      "melody_sustain_run": 2
     },
     {
       "beat": 250,
@@ -21148,7 +21973,10 @@
           "str": 0.099
         }
       ],
-      "novelty": 0.391
+      "is_musical_rest": false,
+      "sync_accent": 0.688,
+      "novelty": 0.391,
+      "melody_sustain_run": 1
     },
     {
       "beat": 251,
@@ -21219,7 +22047,10 @@
           "str": 0.678
         }
       ],
-      "novelty": 0.391
+      "is_musical_rest": false,
+      "sync_accent": 0.607,
+      "novelty": 0.391,
+      "melody_sustain_run": 0
     },
     {
       "beat": 252,
@@ -21290,7 +22121,10 @@
           "str": 0.56
         }
       ],
-      "novelty": 0.341
+      "is_musical_rest": false,
+      "sync_accent": 0.432,
+      "novelty": 0.341,
+      "melody_sustain_run": 0
     },
     {
       "beat": 253,
@@ -21361,7 +22195,10 @@
           "str": 0.256
         }
       ],
-      "novelty": 0.341
+      "is_musical_rest": false,
+      "sync_accent": 0.56,
+      "novelty": 0.341,
+      "melody_sustain_run": 0
     },
     {
       "beat": 254,
@@ -21436,7 +22273,10 @@
           "str": 0.032
         }
       ],
-      "novelty": 0.341
+      "is_musical_rest": false,
+      "sync_accent": 0.526,
+      "novelty": 0.341,
+      "melody_sustain_run": 0
     },
     {
       "beat": 255,
@@ -21507,7 +22347,10 @@
           "str": 0.129
         }
       ],
-      "novelty": 0.341
+      "is_musical_rest": false,
+      "sync_accent": 0.733,
+      "novelty": 0.341,
+      "melody_sustain_run": 0
     },
     {
       "beat": 256,
@@ -21574,7 +22417,10 @@
           "str": 0.083
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.712,
+      "novelty": 0.087,
+      "melody_sustain_run": 0
     },
     {
       "beat": 257,
@@ -21649,7 +22495,10 @@
           "str": 0.399
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.783,
+      "novelty": 0.087,
+      "melody_sustain_run": 3
     },
     {
       "beat": 258,
@@ -21728,7 +22577,10 @@
           "str": 0.307
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.673,
+      "novelty": 0.087,
+      "melody_sustain_run": 2
     },
     {
       "beat": 259,
@@ -21799,7 +22651,10 @@
           "str": 0.555
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.472,
+      "novelty": 0.087,
+      "melody_sustain_run": 1
     },
     {
       "beat": 260,
@@ -21870,7 +22725,10 @@
           "str": 0.362
         }
       ],
-      "novelty": 0.154
+      "is_musical_rest": false,
+      "sync_accent": 0.422,
+      "novelty": 0.154,
+      "melody_sustain_run": 0
     },
     {
       "beat": 261,
@@ -21937,7 +22795,10 @@
           "str": 0.052
         }
       ],
-      "novelty": 0.154
+      "is_musical_rest": false,
+      "sync_accent": 0.554,
+      "novelty": 0.154,
+      "melody_sustain_run": 0
     },
     {
       "beat": 262,
@@ -22012,7 +22873,10 @@
           "str": 0.088
         }
       ],
-      "novelty": 0.154
+      "is_musical_rest": false,
+      "sync_accent": 0.604,
+      "novelty": 0.154,
+      "melody_sustain_run": 0
     },
     {
       "beat": 263,
@@ -22083,7 +22947,10 @@
           "str": 0.008
         }
       ],
-      "novelty": 0.154
+      "is_musical_rest": false,
+      "sync_accent": 0.256,
+      "novelty": 0.154,
+      "melody_sustain_run": 0
     },
     {
       "beat": 264,
@@ -22158,7 +23025,10 @@
           "str": 0.443
         }
       ],
-      "novelty": 0.226
+      "is_musical_rest": false,
+      "sync_accent": 0.787,
+      "novelty": 0.226,
+      "melody_sustain_run": 0
     },
     {
       "beat": 265,
@@ -22233,7 +23103,10 @@
           "str": 0.094
         }
       ],
-      "novelty": 0.226
+      "is_musical_rest": false,
+      "sync_accent": 0.654,
+      "novelty": 0.226,
+      "melody_sustain_run": 0
     },
     {
       "beat": 266,
@@ -22304,7 +23177,10 @@
           "str": 0.451
         }
       ],
-      "novelty": 0.226
+      "is_musical_rest": false,
+      "sync_accent": 0.548,
+      "novelty": 0.226,
+      "melody_sustain_run": 0
     },
     {
       "beat": 267,
@@ -22383,7 +23259,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.226
+      "is_musical_rest": false,
+      "sync_accent": 0.859,
+      "novelty": 0.226,
+      "melody_sustain_run": 1
     },
     {
       "beat": 268,
@@ -22454,7 +23333,10 @@
           "str": 0.06
         }
       ],
-      "novelty": 0.2
+      "is_musical_rest": false,
+      "sync_accent": 0.71,
+      "novelty": 0.2,
+      "melody_sustain_run": 0
     },
     {
       "beat": 269,
@@ -22529,7 +23411,10 @@
           "str": 0.483
         }
       ],
-      "novelty": 0.2
+      "is_musical_rest": false,
+      "sync_accent": 0.684,
+      "novelty": 0.2,
+      "melody_sustain_run": 0
     },
     {
       "beat": 270,
@@ -22604,7 +23489,10 @@
           "str": 0.241
         }
       ],
-      "novelty": 0.2
+      "is_musical_rest": false,
+      "sync_accent": 0.547,
+      "novelty": 0.2,
+      "melody_sustain_run": 0
     },
     {
       "beat": 271,
@@ -22683,7 +23571,10 @@
           "str": 0.467
         }
       ],
-      "novelty": 0.2
+      "is_musical_rest": false,
+      "sync_accent": 0.772,
+      "novelty": 0.2,
+      "melody_sustain_run": 0
     },
     {
       "beat": 272,
@@ -22758,7 +23649,10 @@
           "str": 0.269
         }
       ],
-      "novelty": 0.072
+      "is_musical_rest": false,
+      "sync_accent": 0.496,
+      "novelty": 0.072,
+      "melody_sustain_run": 0
     },
     {
       "beat": 273,
@@ -22837,7 +23731,10 @@
           "str": 0.281
         }
       ],
-      "novelty": 0.072
+      "is_musical_rest": false,
+      "sync_accent": 0.499,
+      "novelty": 0.072,
+      "melody_sustain_run": 0
     },
     {
       "beat": 274,
@@ -22912,7 +23809,10 @@
           "str": 0.275
         }
       ],
-      "novelty": 0.072
+      "is_musical_rest": false,
+      "sync_accent": 0.678,
+      "novelty": 0.072,
+      "melody_sustain_run": 0
     },
     {
       "beat": 275,
@@ -22991,7 +23891,10 @@
           "str": 0.366
         }
       ],
-      "novelty": 0.072
+      "is_musical_rest": false,
+      "sync_accent": 0.604,
+      "novelty": 0.072,
+      "melody_sustain_run": 0
     },
     {
       "beat": 276,
@@ -23062,7 +23965,10 @@
           "str": 0.2
         }
       ],
-      "novelty": 0.146
+      "is_musical_rest": false,
+      "sync_accent": 0.68,
+      "novelty": 0.146,
+      "melody_sustain_run": 0
     },
     {
       "beat": 277,
@@ -23133,7 +24039,10 @@
           "str": 0.076
         }
       ],
-      "novelty": 0.146
+      "is_musical_rest": false,
+      "sync_accent": 0.711,
+      "novelty": 0.146,
+      "melody_sustain_run": 1
     },
     {
       "beat": 278,
@@ -23212,7 +24121,10 @@
           "str": 0.394
         }
       ],
-      "novelty": 0.146
+      "is_musical_rest": false,
+      "sync_accent": 0.667,
+      "novelty": 0.146,
+      "melody_sustain_run": 0
     },
     {
       "beat": 279,
@@ -23283,7 +24195,10 @@
           "str": 0.643
         }
       ],
-      "novelty": 0.146
+      "is_musical_rest": false,
+      "sync_accent": 0.647,
+      "novelty": 0.146,
+      "melody_sustain_run": 0
     },
     {
       "beat": 280,
@@ -23362,7 +24277,10 @@
           "str": 0.237
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.424,
+      "novelty": 0.052,
+      "melody_sustain_run": 1
     },
     {
       "beat": 281,
@@ -23437,7 +24355,10 @@
           "str": 0.334
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.492,
+      "novelty": 0.052,
+      "melody_sustain_run": 0
     },
     {
       "beat": 282,
@@ -23512,7 +24433,10 @@
           "str": 0.134
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.658,
+      "novelty": 0.052,
+      "melody_sustain_run": 0
     },
     {
       "beat": 283,
@@ -23587,7 +24511,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.691,
+      "novelty": 0.052,
+      "melody_sustain_run": 0
     },
     {
       "beat": 284,
@@ -23658,7 +24585,10 @@
           "str": 0.68
         }
       ],
-      "novelty": 0.172
+      "is_musical_rest": false,
+      "sync_accent": 0.808,
+      "novelty": 0.172,
+      "melody_sustain_run": 1
     },
     {
       "beat": 285,
@@ -23729,7 +24659,10 @@
           "str": 0.194
         }
       ],
-      "novelty": 0.172
+      "is_musical_rest": false,
+      "sync_accent": 0.713,
+      "novelty": 0.172,
+      "melody_sustain_run": 0
     },
     {
       "beat": 286,
@@ -23808,7 +24741,10 @@
           "str": 0.266
         }
       ],
-      "novelty": 0.172
+      "is_musical_rest": false,
+      "sync_accent": 0.709,
+      "novelty": 0.172,
+      "melody_sustain_run": 2
     },
     {
       "beat": 287,
@@ -23879,7 +24815,10 @@
           "str": 0.119
         }
       ],
-      "novelty": 0.172
+      "is_musical_rest": false,
+      "sync_accent": 0.54,
+      "novelty": 0.172,
+      "melody_sustain_run": 1
     },
     {
       "beat": 288,
@@ -23958,7 +24897,10 @@
           "str": 0.358
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.768,
+      "novelty": 0.125,
+      "melody_sustain_run": 0
     },
     {
       "beat": 289,
@@ -24033,7 +24975,10 @@
           "str": 0.502
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.457,
+      "novelty": 0.125,
+      "melody_sustain_run": 0
     },
     {
       "beat": 290,
@@ -24112,7 +25057,10 @@
           "str": 0.748
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.634,
+      "novelty": 0.125,
+      "melody_sustain_run": 0
     },
     {
       "beat": 291,
@@ -24191,7 +25139,10 @@
           "str": 0.648
         }
       ],
-      "novelty": 0.125
+      "is_musical_rest": false,
+      "sync_accent": 0.578,
+      "novelty": 0.125,
+      "melody_sustain_run": 0
     },
     {
       "beat": 292,
@@ -24262,7 +25213,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.291
+      "is_musical_rest": false,
+      "sync_accent": 0.696,
+      "novelty": 0.291,
+      "melody_sustain_run": 1
     },
     {
       "beat": 293,
@@ -24337,7 +25291,10 @@
           "str": 0.168
         }
       ],
-      "novelty": 0.291
+      "is_musical_rest": false,
+      "sync_accent": 0.729,
+      "novelty": 0.291,
+      "melody_sustain_run": 0
     },
     {
       "beat": 294,
@@ -24416,7 +25373,10 @@
           "str": 0.386
         }
       ],
-      "novelty": 0.291
+      "is_musical_rest": false,
+      "sync_accent": 0.64,
+      "novelty": 0.291,
+      "melody_sustain_run": 0
     },
     {
       "beat": 295,
@@ -24491,7 +25451,10 @@
           "str": 0.507
         }
       ],
-      "novelty": 0.291
+      "is_musical_rest": false,
+      "sync_accent": 0.614,
+      "novelty": 0.291,
+      "melody_sustain_run": 0
     },
     {
       "beat": 296,
@@ -24566,7 +25529,10 @@
           "str": 0.16
         }
       ],
-      "novelty": 0.171
+      "is_musical_rest": false,
+      "sync_accent": 0.635,
+      "novelty": 0.171,
+      "melody_sustain_run": 1
     },
     {
       "beat": 297,
@@ -24641,7 +25607,10 @@
           "str": 0.367
         }
       ],
-      "novelty": 0.171
+      "is_musical_rest": false,
+      "sync_accent": 0.551,
+      "novelty": 0.171,
+      "melody_sustain_run": 0
     },
     {
       "beat": 298,
@@ -24720,7 +25689,10 @@
           "str": 0.346
         }
       ],
-      "novelty": 0.171
+      "is_musical_rest": false,
+      "sync_accent": 0.82,
+      "novelty": 0.171,
+      "melody_sustain_run": 0
     },
     {
       "beat": 299,
@@ -24795,7 +25767,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.171
+      "is_musical_rest": false,
+      "sync_accent": 0.796,
+      "novelty": 0.171,
+      "melody_sustain_run": 0
     },
     {
       "beat": 300,
@@ -24870,7 +25845,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.864,
+      "novelty": 0.085,
+      "melody_sustain_run": 2
     },
     {
       "beat": 301,
@@ -24945,7 +25923,10 @@
           "str": 0.575
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.735,
+      "novelty": 0.085,
+      "melody_sustain_run": 1
     },
     {
       "beat": 302,
@@ -25020,7 +26001,10 @@
           "str": 0.046
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.517,
+      "novelty": 0.085,
+      "melody_sustain_run": 0
     },
     {
       "beat": 303,
@@ -25087,7 +26071,10 @@
           "str": 0.134
         }
       ],
-      "novelty": 0.085
+      "is_musical_rest": false,
+      "sync_accent": 0.575,
+      "novelty": 0.085,
+      "melody_sustain_run": 1
     },
     {
       "beat": 304,
@@ -25158,7 +26145,10 @@
           "str": 0.151
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.478,
+      "novelty": 0.087,
+      "melody_sustain_run": 0
     },
     {
       "beat": 305,
@@ -25237,7 +26227,10 @@
           "str": 0.395
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.714,
+      "novelty": 0.087,
+      "melody_sustain_run": 0
     },
     {
       "beat": 306,
@@ -25316,7 +26309,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.797,
+      "novelty": 0.087,
+      "melody_sustain_run": 0
     },
     {
       "beat": 307,
@@ -25395,7 +26391,10 @@
           "str": 0.255
         }
       ],
-      "novelty": 0.087
+      "is_musical_rest": false,
+      "sync_accent": 0.722,
+      "novelty": 0.087,
+      "melody_sustain_run": 0
     },
     {
       "beat": 308,
@@ -25474,7 +26473,10 @@
           "str": 0.37
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.818,
+      "novelty": 0.086,
+      "melody_sustain_run": 1
     },
     {
       "beat": 309,
@@ -25545,7 +26547,10 @@
           "str": 0.304
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.683,
+      "novelty": 0.086,
+      "melody_sustain_run": 0
     },
     {
       "beat": 310,
@@ -25624,7 +26629,10 @@
           "str": 0.58
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.454,
+      "novelty": 0.086,
+      "melody_sustain_run": 0
     },
     {
       "beat": 311,
@@ -25703,7 +26711,10 @@
           "str": 0.723
         }
       ],
-      "novelty": 0.086
+      "is_musical_rest": false,
+      "sync_accent": 0.857,
+      "novelty": 0.086,
+      "melody_sustain_run": 0
     },
     {
       "beat": 312,
@@ -25782,7 +26793,10 @@
           "str": 0.467
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.761,
+      "novelty": 0.056,
+      "melody_sustain_run": 1
     },
     {
       "beat": 313,
@@ -25849,7 +26863,10 @@
           "str": 0.067
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.682,
+      "novelty": 0.056,
+      "melody_sustain_run": 0
     },
     {
       "beat": 314,
@@ -25920,7 +26937,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.681,
+      "novelty": 0.056,
+      "melody_sustain_run": 0
     },
     {
       "beat": 315,
@@ -25999,7 +27019,10 @@
           "str": 0.854
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.718,
+      "novelty": 0.056,
+      "melody_sustain_run": 0
     },
     {
       "beat": 316,
@@ -26074,7 +27097,10 @@
           "str": 0.056
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.857,
+      "novelty": 0.197,
+      "melody_sustain_run": 4
     },
     {
       "beat": 317,
@@ -26141,7 +27167,10 @@
           "str": 0.06
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.649,
+      "novelty": 0.197,
+      "melody_sustain_run": 3
     },
     {
       "beat": 318,
@@ -26216,7 +27245,10 @@
           "str": 0.168
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.611,
+      "novelty": 0.197,
+      "melody_sustain_run": 2
     },
     {
       "beat": 319,
@@ -26291,7 +27323,10 @@
           "str": 0.17
         }
       ],
-      "novelty": 0.197
+      "is_musical_rest": false,
+      "sync_accent": 0.747,
+      "novelty": 0.197,
+      "melody_sustain_run": 1
     },
     {
       "beat": 320,
@@ -26366,7 +27401,10 @@
           "str": 0.084
         }
       ],
-      "novelty": 0.15
+      "is_musical_rest": false,
+      "sync_accent": 0.712,
+      "novelty": 0.15,
+      "melody_sustain_run": 0
     },
     {
       "beat": 321,
@@ -26441,7 +27479,10 @@
           "str": 0.306
         }
       ],
-      "novelty": 0.15
+      "is_musical_rest": false,
+      "sync_accent": 0.732,
+      "novelty": 0.15,
+      "melody_sustain_run": 0
     },
     {
       "beat": 322,
@@ -26520,7 +27561,10 @@
           "str": 0.258
         }
       ],
-      "novelty": 0.15
+      "is_musical_rest": false,
+      "sync_accent": 0.755,
+      "novelty": 0.15,
+      "melody_sustain_run": 2
     },
     {
       "beat": 323,
@@ -26599,7 +27643,10 @@
           "str": 0.472
         }
       ],
-      "novelty": 0.15
+      "is_musical_rest": false,
+      "sync_accent": 0.565,
+      "novelty": 0.15,
+      "melody_sustain_run": 1
     },
     {
       "beat": 324,
@@ -26670,7 +27717,10 @@
           "str": 0.088
         }
       ],
-      "novelty": 0.175
+      "is_musical_rest": false,
+      "sync_accent": 0.537,
+      "novelty": 0.175,
+      "melody_sustain_run": 0
     },
     {
       "beat": 325,
@@ -26749,7 +27799,10 @@
           "str": 0.722
         }
       ],
-      "novelty": 0.175
+      "is_musical_rest": false,
+      "sync_accent": 0.862,
+      "novelty": 0.175,
+      "melody_sustain_run": 0
     },
     {
       "beat": 326,
@@ -26824,7 +27877,10 @@
           "str": 0.194
         }
       ],
-      "novelty": 0.175
+      "is_musical_rest": false,
+      "sync_accent": 0.589,
+      "novelty": 0.175,
+      "melody_sustain_run": 0
     },
     {
       "beat": 327,
@@ -26903,7 +27959,10 @@
           "str": 0.319
         }
       ],
-      "novelty": 0.175
+      "is_musical_rest": false,
+      "sync_accent": 0.821,
+      "novelty": 0.175,
+      "melody_sustain_run": 0
     },
     {
       "beat": 328,
@@ -26978,7 +28037,10 @@
           "str": 0.043
         }
       ],
-      "novelty": 0.09
+      "is_musical_rest": false,
+      "sync_accent": 0.706,
+      "novelty": 0.09,
+      "melody_sustain_run": 0
     },
     {
       "beat": 329,
@@ -27057,7 +28119,10 @@
           "str": 0.397
         }
       ],
-      "novelty": 0.09
+      "is_musical_rest": false,
+      "sync_accent": 0.431,
+      "novelty": 0.09,
+      "melody_sustain_run": 0
     },
     {
       "beat": 330,
@@ -27124,7 +28189,10 @@
           "str": 0.148
         }
       ],
-      "novelty": 0.09
+      "is_musical_rest": false,
+      "sync_accent": 0.318,
+      "novelty": 0.09,
+      "melody_sustain_run": 0
     },
     {
       "beat": 331,
@@ -27199,7 +28267,10 @@
           "str": 0.639
         }
       ],
-      "novelty": 0.09
+      "is_musical_rest": false,
+      "sync_accent": 0.512,
+      "novelty": 0.09,
+      "melody_sustain_run": 0
     },
     {
       "beat": 332,
@@ -27274,7 +28345,10 @@
           "str": 0.191
         }
       ],
-      "novelty": 0.064
+      "is_musical_rest": false,
+      "sync_accent": 0.7,
+      "novelty": 0.064,
+      "melody_sustain_run": 0
     },
     {
       "beat": 333,
@@ -27353,7 +28427,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.064
+      "is_musical_rest": false,
+      "sync_accent": 0.75,
+      "novelty": 0.064,
+      "melody_sustain_run": 1
     },
     {
       "beat": 334,
@@ -27432,7 +28509,10 @@
           "str": 0.698
         }
       ],
-      "novelty": 0.064
+      "is_musical_rest": false,
+      "sync_accent": 0.689,
+      "novelty": 0.064,
+      "melody_sustain_run": 0
     },
     {
       "beat": 335,
@@ -27511,7 +28591,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.064
+      "is_musical_rest": false,
+      "sync_accent": 0.717,
+      "novelty": 0.064,
+      "melody_sustain_run": 0
     },
     {
       "beat": 336,
@@ -27578,7 +28661,10 @@
           "str": 0.186
         }
       ],
-      "novelty": 0.022
+      "is_musical_rest": false,
+      "sync_accent": 0.703,
+      "novelty": 0.022,
+      "melody_sustain_run": 0
     },
     {
       "beat": 337,
@@ -27653,7 +28739,10 @@
           "str": 0.2
         }
       ],
-      "novelty": 0.022
+      "is_musical_rest": false,
+      "sync_accent": 0.673,
+      "novelty": 0.022,
+      "melody_sustain_run": 0
     },
     {
       "beat": 338,
@@ -27728,7 +28817,10 @@
           "str": 0.594
         }
       ],
-      "novelty": 0.022
+      "is_musical_rest": false,
+      "sync_accent": 0.688,
+      "novelty": 0.022,
+      "melody_sustain_run": 0
     },
     {
       "beat": 339,
@@ -27799,7 +28891,10 @@
           "str": 0.534
         }
       ],
-      "novelty": 0.022
+      "is_musical_rest": false,
+      "sync_accent": 0.414,
+      "novelty": 0.022,
+      "melody_sustain_run": 0
     },
     {
       "beat": 340,
@@ -27878,7 +28973,10 @@
           "str": 0.434
         }
       ],
-      "novelty": 0.111
+      "is_musical_rest": false,
+      "sync_accent": 0.702,
+      "novelty": 0.111,
+      "melody_sustain_run": 0
     },
     {
       "beat": 341,
@@ -27953,7 +29051,10 @@
           "str": 0.112
         }
       ],
-      "novelty": 0.111
+      "is_musical_rest": false,
+      "sync_accent": 0.48,
+      "novelty": 0.111,
+      "melody_sustain_run": 1
     },
     {
       "beat": 342,
@@ -28032,7 +29133,10 @@
           "str": 0.245
         }
       ],
-      "novelty": 0.111
+      "is_musical_rest": false,
+      "sync_accent": 0.709,
+      "novelty": 0.111,
+      "melody_sustain_run": 0
     },
     {
       "beat": 343,
@@ -28107,7 +29211,10 @@
           "str": 0.444
         }
       ],
-      "novelty": 0.111
+      "is_musical_rest": false,
+      "sync_accent": 0.472,
+      "novelty": 0.111,
+      "melody_sustain_run": 0
     },
     {
       "beat": 344,
@@ -28182,7 +29289,10 @@
           "str": 0.196
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.599,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 345,
@@ -28253,7 +29363,10 @@
           "str": 0.329
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.274,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 346,
@@ -28324,7 +29437,10 @@
           "str": 0.121
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.517,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 347,
@@ -28395,7 +29511,10 @@
           "str": 0.109
         }
       ],
-      "novelty": 0.071
+      "is_musical_rest": false,
+      "sync_accent": 0.227,
+      "novelty": 0.071,
+      "melody_sustain_run": 0
     },
     {
       "beat": 348,
@@ -28470,7 +29589,10 @@
           "str": 0.207
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.537,
+      "novelty": 0.096,
+      "melody_sustain_run": 0
     },
     {
       "beat": 349,
@@ -28549,7 +29671,10 @@
           "str": 0.251
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.648,
+      "novelty": 0.096,
+      "melody_sustain_run": 0
     },
     {
       "beat": 350,
@@ -28628,7 +29753,10 @@
           "str": 0.695
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.817,
+      "novelty": 0.096,
+      "melody_sustain_run": 0
     },
     {
       "beat": 351,
@@ -28707,7 +29835,10 @@
           "str": 0.43
         }
       ],
-      "novelty": 0.096
+      "is_musical_rest": false,
+      "sync_accent": 0.742,
+      "novelty": 0.096,
+      "melody_sustain_run": 1
     },
     {
       "beat": 352,
@@ -28782,7 +29913,10 @@
           "str": 0.124
         }
       ],
-      "novelty": 0.329
+      "is_musical_rest": false,
+      "sync_accent": 0.683,
+      "novelty": 0.329,
+      "melody_sustain_run": 0
     },
     {
       "beat": 353,
@@ -28853,7 +29987,10 @@
           "str": 0.17
         }
       ],
-      "novelty": 0.329
+      "is_musical_rest": false,
+      "sync_accent": 0.465,
+      "novelty": 0.329,
+      "melody_sustain_run": 0
     },
     {
       "beat": 354,
@@ -28928,7 +30065,10 @@
           "str": 0.562
         }
       ],
-      "novelty": 0.329
+      "is_musical_rest": false,
+      "sync_accent": 0.685,
+      "novelty": 0.329,
+      "melody_sustain_run": 0
     },
     {
       "beat": 355,
@@ -28995,7 +30135,10 @@
           "str": 0.131
         }
       ],
-      "novelty": 0.329
+      "is_musical_rest": false,
+      "sync_accent": 0.447,
+      "novelty": 0.329,
+      "melody_sustain_run": 0
     },
     {
       "beat": 356,
@@ -29066,7 +30209,10 @@
           "str": 0.882
         }
       ],
-      "novelty": 0.793
+      "is_musical_rest": false,
+      "sync_accent": 0.646,
+      "novelty": 0.793,
+      "melody_sustain_run": 0
     },
     {
       "beat": 357,
@@ -29141,7 +30287,10 @@
           "str": 0.423
         }
       ],
-      "novelty": 0.793
+      "is_musical_rest": false,
+      "sync_accent": 0.729,
+      "novelty": 0.793,
+      "melody_sustain_run": 0
     },
     {
       "beat": 358,
@@ -29216,7 +30365,10 @@
           "str": 0.179
         }
       ],
-      "novelty": 0.793
+      "is_musical_rest": false,
+      "sync_accent": 0.462,
+      "novelty": 0.793,
+      "melody_sustain_run": 0
     },
     {
       "beat": 359,
@@ -29287,7 +30439,10 @@
           "str": 0.192
         }
       ],
-      "novelty": 0.793
+      "is_musical_rest": false,
+      "sync_accent": 0.506,
+      "novelty": 0.793,
+      "melody_sustain_run": 0
     },
     {
       "beat": 360,
@@ -29362,7 +30517,10 @@
           "str": 0.273
         }
       ],
-      "novelty": 0.378
+      "is_musical_rest": false,
+      "sync_accent": 0.288,
+      "novelty": 0.378,
+      "melody_sustain_run": 0
     },
     {
       "beat": 361,
@@ -29433,7 +30591,10 @@
           "str": 0.126
         }
       ],
-      "novelty": 0.378
+      "is_musical_rest": false,
+      "sync_accent": 0.293,
+      "novelty": 0.378,
+      "melody_sustain_run": 0
     },
     {
       "beat": 362,
@@ -29500,7 +30661,10 @@
           "str": 0.067
         }
       ],
-      "novelty": 0.378
+      "is_musical_rest": false,
+      "sync_accent": 0.271,
+      "novelty": 0.378,
+      "melody_sustain_run": 0
     },
     {
       "beat": 363,
@@ -29575,7 +30739,10 @@
           "str": 0.207
         }
       ],
-      "novelty": 0.378
+      "is_musical_rest": false,
+      "sync_accent": 0.655,
+      "novelty": 0.378,
+      "melody_sustain_run": 0
     },
     {
       "beat": 364,
@@ -29654,7 +30821,10 @@
           "str": 0.307
         }
       ],
-      "novelty": 0.262
+      "is_musical_rest": false,
+      "sync_accent": 0.873,
+      "novelty": 0.262,
+      "melody_sustain_run": 1
     },
     {
       "beat": 365,
@@ -29733,7 +30903,10 @@
           "str": 0.537
         }
       ],
-      "novelty": 0.262
+      "is_musical_rest": false,
+      "sync_accent": 0.498,
+      "novelty": 0.262,
+      "melody_sustain_run": 0
     },
     {
       "beat": 366,
@@ -29795,7 +30968,10 @@
           "str": 0.012
         }
       ],
-      "novelty": 0.262
+      "is_musical_rest": true,
+      "sync_accent": 0.046,
+      "novelty": 0.262,
+      "melody_sustain_run": 0
     },
     {
       "beat": 367,
@@ -29866,7 +31042,10 @@
           "str": 0.303
         }
       ],
-      "novelty": 0.262
+      "is_musical_rest": false,
+      "sync_accent": 0.241,
+      "novelty": 0.262,
+      "melody_sustain_run": 0
     },
     {
       "beat": 368,
@@ -29945,7 +31124,10 @@
           "str": 0.286
         }
       ],
-      "novelty": 0.29
+      "is_musical_rest": false,
+      "sync_accent": 0.778,
+      "novelty": 0.29,
+      "melody_sustain_run": 0
     },
     {
       "beat": 369,
@@ -30020,7 +31202,10 @@
           "str": 0.488
         }
       ],
-      "novelty": 0.29
+      "is_musical_rest": false,
+      "sync_accent": 0.62,
+      "novelty": 0.29,
+      "melody_sustain_run": 0
     },
     {
       "beat": 370,
@@ -30099,7 +31284,10 @@
           "str": 0.84
         }
       ],
-      "novelty": 0.29
+      "is_musical_rest": false,
+      "sync_accent": 0.602,
+      "novelty": 0.29,
+      "melody_sustain_run": 2
     },
     {
       "beat": 371,
@@ -30178,7 +31366,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.29
+      "is_musical_rest": false,
+      "sync_accent": 0.893,
+      "novelty": 0.29,
+      "melody_sustain_run": 1
     },
     {
       "beat": 372,
@@ -30240,7 +31431,10 @@
           "str": 0.082
         }
       ],
-      "novelty": 0.387
+      "is_musical_rest": true,
+      "sync_accent": 0.169,
+      "novelty": 0.387,
+      "melody_sustain_run": 0
     },
     {
       "beat": 373,
@@ -30307,7 +31501,10 @@
           "str": 0.062
         }
       ],
-      "novelty": 0.387
+      "is_musical_rest": false,
+      "sync_accent": 0.288,
+      "novelty": 0.387,
+      "melody_sustain_run": 0
     },
     {
       "beat": 374,
@@ -30374,7 +31571,10 @@
           "str": 0.191
         }
       ],
-      "novelty": 0.387
+      "is_musical_rest": true,
+      "sync_accent": 0.249,
+      "novelty": 0.387,
+      "melody_sustain_run": 0
     },
     {
       "beat": 375,
@@ -30441,7 +31641,10 @@
           "str": 0.117
         }
       ],
-      "novelty": 0.387
+      "is_musical_rest": false,
+      "sync_accent": 0.541,
+      "novelty": 0.387,
+      "melody_sustain_run": 0
     },
     {
       "beat": 376,
@@ -30512,7 +31715,10 @@
           "str": 0.893
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.801,
+      "novelty": 0.565,
+      "melody_sustain_run": 0
     },
     {
       "beat": 377,
@@ -30587,7 +31793,10 @@
           "str": 0.324
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.834,
+      "novelty": 0.565,
+      "melody_sustain_run": 12
     },
     {
       "beat": 378,
@@ -30666,7 +31875,10 @@
           "str": 0.252
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.511,
+      "novelty": 0.565,
+      "melody_sustain_run": 11
     },
     {
       "beat": 379,
@@ -30745,7 +31957,10 @@
           "str": 0.271
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.546,
+      "novelty": 0.565,
+      "melody_sustain_run": 10
     },
     {
       "beat": 380,
@@ -30824,7 +32039,10 @@
           "str": 0.372
         }
       ],
-      "novelty": 0.476
+      "is_musical_rest": false,
+      "sync_accent": 0.71,
+      "novelty": 0.476,
+      "melody_sustain_run": 9
     },
     {
       "beat": 381,
@@ -30899,7 +32117,10 @@
           "str": 0.464
         }
       ],
-      "novelty": 0.476
+      "is_musical_rest": false,
+      "sync_accent": 0.677,
+      "novelty": 0.476,
+      "melody_sustain_run": 8
     },
     {
       "beat": 382,
@@ -30978,7 +32199,10 @@
           "str": 0.548
         }
       ],
-      "novelty": 0.476
+      "is_musical_rest": false,
+      "sync_accent": 0.625,
+      "novelty": 0.476,
+      "melody_sustain_run": 7
     },
     {
       "beat": 383,
@@ -31057,7 +32281,10 @@
           "str": 0.459
         }
       ],
-      "novelty": 0.476
+      "is_musical_rest": false,
+      "sync_accent": 0.653,
+      "novelty": 0.476,
+      "melody_sustain_run": 6
     },
     {
       "beat": 384,
@@ -31132,7 +32359,10 @@
           "str": 0.281
         }
       ],
-      "novelty": 0.105
+      "is_musical_rest": false,
+      "sync_accent": 0.549,
+      "novelty": 0.105,
+      "melody_sustain_run": 5
     },
     {
       "beat": 385,
@@ -31207,7 +32437,10 @@
           "str": 0.418
         }
       ],
-      "novelty": 0.105
+      "is_musical_rest": false,
+      "sync_accent": 0.717,
+      "novelty": 0.105,
+      "melody_sustain_run": 4
     },
     {
       "beat": 386,
@@ -31282,7 +32515,10 @@
           "str": 0.184
         }
       ],
-      "novelty": 0.105
+      "is_musical_rest": false,
+      "sync_accent": 0.675,
+      "novelty": 0.105,
+      "melody_sustain_run": 3
     },
     {
       "beat": 387,
@@ -31361,7 +32597,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.105
+      "is_musical_rest": false,
+      "sync_accent": 0.842,
+      "novelty": 0.105,
+      "melody_sustain_run": 2
     },
     {
       "beat": 388,
@@ -31436,7 +32675,10 @@
           "str": 0.33
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.727,
+      "novelty": 0.198,
+      "melody_sustain_run": 1
     },
     {
       "beat": 389,
@@ -31511,7 +32753,10 @@
           "str": 0.296
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.648,
+      "novelty": 0.198,
+      "melody_sustain_run": 0
     },
     {
       "beat": 390,
@@ -31590,7 +32835,10 @@
           "str": 0.546
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.556,
+      "novelty": 0.198,
+      "melody_sustain_run": 9
     },
     {
       "beat": 391,
@@ -31665,7 +32913,10 @@
           "str": 0.514
         }
       ],
-      "novelty": 0.198
+      "is_musical_rest": false,
+      "sync_accent": 0.725,
+      "novelty": 0.198,
+      "melody_sustain_run": 8
     },
     {
       "beat": 392,
@@ -31736,7 +32987,10 @@
           "str": 0.596
         }
       ],
-      "novelty": 0.012
+      "is_musical_rest": false,
+      "sync_accent": 0.51,
+      "novelty": 0.012,
+      "melody_sustain_run": 7
     },
     {
       "beat": 393,
@@ -31811,7 +33065,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.012
+      "is_musical_rest": false,
+      "sync_accent": 0.751,
+      "novelty": 0.012,
+      "melody_sustain_run": 6
     },
     {
       "beat": 394,
@@ -31890,7 +33147,10 @@
           "str": 0.464
         }
       ],
-      "novelty": 0.012
+      "is_musical_rest": false,
+      "sync_accent": 0.87,
+      "novelty": 0.012,
+      "melody_sustain_run": 5
     },
     {
       "beat": 395,
@@ -31965,7 +33225,10 @@
           "str": 0.243
         }
       ],
-      "novelty": 0.012
+      "is_musical_rest": false,
+      "sync_accent": 0.698,
+      "novelty": 0.012,
+      "melody_sustain_run": 4
     },
     {
       "beat": 396,
@@ -32044,7 +33307,10 @@
           "str": 0.259
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.61,
+      "novelty": 0.211,
+      "melody_sustain_run": 3
     },
     {
       "beat": 397,
@@ -32123,7 +33389,10 @@
           "str": 0.469
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.773,
+      "novelty": 0.211,
+      "melody_sustain_run": 2
     },
     {
       "beat": 398,
@@ -32198,7 +33467,10 @@
           "str": 0.195
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.502,
+      "novelty": 0.211,
+      "melody_sustain_run": 1
     },
     {
       "beat": 399,
@@ -32277,7 +33549,10 @@
           "str": 0.336
         }
       ],
-      "novelty": 0.211
+      "is_musical_rest": false,
+      "sync_accent": 0.609,
+      "novelty": 0.211,
+      "melody_sustain_run": 0
     },
     {
       "beat": 400,
@@ -32352,7 +33627,10 @@
           "str": 0.1
         }
       ],
-      "novelty": 0.149
+      "is_musical_rest": false,
+      "sync_accent": 0.455,
+      "novelty": 0.149,
+      "melody_sustain_run": 8
     },
     {
       "beat": 401,
@@ -32431,7 +33709,10 @@
           "str": 0.222
         }
       ],
-      "novelty": 0.149
+      "is_musical_rest": false,
+      "sync_accent": 0.562,
+      "novelty": 0.149,
+      "melody_sustain_run": 7
     },
     {
       "beat": 402,
@@ -32510,7 +33791,10 @@
           "str": 0.751
         }
       ],
-      "novelty": 0.149
+      "is_musical_rest": false,
+      "sync_accent": 0.611,
+      "novelty": 0.149,
+      "melody_sustain_run": 6
     },
     {
       "beat": 403,
@@ -32585,7 +33869,10 @@
           "str": 0.362
         }
       ],
-      "novelty": 0.149
+      "is_musical_rest": false,
+      "sync_accent": 0.778,
+      "novelty": 0.149,
+      "melody_sustain_run": 5
     },
     {
       "beat": 404,
@@ -32660,7 +33947,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.1
+      "is_musical_rest": false,
+      "sync_accent": 0.85,
+      "novelty": 0.1,
+      "melody_sustain_run": 4
     },
     {
       "beat": 405,
@@ -32739,7 +34029,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.1
+      "is_musical_rest": false,
+      "sync_accent": 0.859,
+      "novelty": 0.1,
+      "melody_sustain_run": 3
     },
     {
       "beat": 406,
@@ -32818,7 +34111,10 @@
           "str": 0.221
         }
       ],
-      "novelty": 0.1
+      "is_musical_rest": false,
+      "sync_accent": 0.769,
+      "novelty": 0.1,
+      "melody_sustain_run": 2
     },
     {
       "beat": 407,
@@ -32897,7 +34193,10 @@
           "str": 0.505
         }
       ],
-      "novelty": 0.1
+      "is_musical_rest": false,
+      "sync_accent": 0.464,
+      "novelty": 0.1,
+      "melody_sustain_run": 1
     },
     {
       "beat": 408,
@@ -32968,7 +34267,10 @@
           "str": 0.524
         }
       ],
-      "novelty": 0.065
+      "is_musical_rest": false,
+      "sync_accent": 0.574,
+      "novelty": 0.065,
+      "melody_sustain_run": 0
     },
     {
       "beat": 409,
@@ -33047,7 +34349,10 @@
           "str": 0.662
         }
       ],
-      "novelty": 0.065
+      "is_musical_rest": false,
+      "sync_accent": 0.666,
+      "novelty": 0.065,
+      "melody_sustain_run": 1
     },
     {
       "beat": 410,
@@ -33126,7 +34431,10 @@
           "str": 0.444
         }
       ],
-      "novelty": 0.065
+      "is_musical_rest": false,
+      "sync_accent": 0.365,
+      "novelty": 0.065,
+      "melody_sustain_run": 0
     },
     {
       "beat": 411,
@@ -33197,7 +34505,10 @@
           "str": 0.138
         }
       ],
-      "novelty": 0.065
+      "is_musical_rest": false,
+      "sync_accent": 0.44,
+      "novelty": 0.065,
+      "melody_sustain_run": 20
     },
     {
       "beat": 412,
@@ -33276,7 +34587,10 @@
           "str": 0.337
         }
       ],
-      "novelty": 0.054
+      "is_musical_rest": false,
+      "sync_accent": 0.819,
+      "novelty": 0.054,
+      "melody_sustain_run": 19
     },
     {
       "beat": 413,
@@ -33355,7 +34669,10 @@
           "str": 0.308
         }
       ],
-      "novelty": 0.054
+      "is_musical_rest": false,
+      "sync_accent": 0.706,
+      "novelty": 0.054,
+      "melody_sustain_run": 18
     },
     {
       "beat": 414,
@@ -33434,7 +34751,10 @@
           "str": 0.573
         }
       ],
-      "novelty": 0.054
+      "is_musical_rest": false,
+      "sync_accent": 0.581,
+      "novelty": 0.054,
+      "melody_sustain_run": 17
     },
     {
       "beat": 415,
@@ -33509,7 +34829,10 @@
           "str": 0.111
         }
       ],
-      "novelty": 0.054
+      "is_musical_rest": false,
+      "sync_accent": 0.628,
+      "novelty": 0.054,
+      "melody_sustain_run": 16
     },
     {
       "beat": 416,
@@ -33580,7 +34903,10 @@
           "str": 0.361
         }
       ],
-      "novelty": 0.108
+      "is_musical_rest": false,
+      "sync_accent": 0.288,
+      "novelty": 0.108,
+      "melody_sustain_run": 15
     },
     {
       "beat": 417,
@@ -33655,7 +34981,10 @@
           "str": 0.063
         }
       ],
-      "novelty": 0.108
+      "is_musical_rest": false,
+      "sync_accent": 0.874,
+      "novelty": 0.108,
+      "melody_sustain_run": 14
     },
     {
       "beat": 418,
@@ -33734,7 +35063,10 @@
           "str": 0.777
         }
       ],
-      "novelty": 0.108
+      "is_musical_rest": false,
+      "sync_accent": 0.723,
+      "novelty": 0.108,
+      "melody_sustain_run": 13
     },
     {
       "beat": 419,
@@ -33813,7 +35145,10 @@
           "str": 0.466
         }
       ],
-      "novelty": 0.108
+      "is_musical_rest": false,
+      "sync_accent": 0.783,
+      "novelty": 0.108,
+      "melody_sustain_run": 12
     },
     {
       "beat": 420,
@@ -33888,7 +35223,10 @@
           "str": 0.048
         }
       ],
-      "novelty": 0.158
+      "is_musical_rest": false,
+      "sync_accent": 0.602,
+      "novelty": 0.158,
+      "melody_sustain_run": 11
     },
     {
       "beat": 421,
@@ -33963,7 +35301,10 @@
           "str": 0.48
         }
       ],
-      "novelty": 0.158
+      "is_musical_rest": false,
+      "sync_accent": 0.683,
+      "novelty": 0.158,
+      "melody_sustain_run": 10
     },
     {
       "beat": 422,
@@ -34042,7 +35383,10 @@
           "str": 0.592
         }
       ],
-      "novelty": 0.158
+      "is_musical_rest": false,
+      "sync_accent": 0.507,
+      "novelty": 0.158,
+      "melody_sustain_run": 9
     },
     {
       "beat": 423,
@@ -34121,7 +35465,10 @@
           "str": 0.565
         }
       ],
-      "novelty": 0.158
+      "is_musical_rest": false,
+      "sync_accent": 0.497,
+      "novelty": 0.158,
+      "melody_sustain_run": 8
     },
     {
       "beat": 424,
@@ -34196,7 +35543,10 @@
           "str": 0.892
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.728,
+      "novelty": 0.052,
+      "melody_sustain_run": 7
     },
     {
       "beat": 425,
@@ -34271,7 +35621,10 @@
           "str": 0.094
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.808,
+      "novelty": 0.052,
+      "melody_sustain_run": 6
     },
     {
       "beat": 426,
@@ -34346,7 +35699,10 @@
           "str": 0.172
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.719,
+      "novelty": 0.052,
+      "melody_sustain_run": 5
     },
     {
       "beat": 427,
@@ -34421,7 +35777,10 @@
           "str": 0.362
         }
       ],
-      "novelty": 0.052
+      "is_musical_rest": false,
+      "sync_accent": 0.754,
+      "novelty": 0.052,
+      "melody_sustain_run": 4
     },
     {
       "beat": 428,
@@ -34492,7 +35851,10 @@
           "str": 0.103
         }
       ],
-      "novelty": 0.179
+      "is_musical_rest": false,
+      "sync_accent": 0.727,
+      "novelty": 0.179,
+      "melody_sustain_run": 3
     },
     {
       "beat": 429,
@@ -34571,7 +35933,10 @@
           "str": 0.352
         }
       ],
-      "novelty": 0.179
+      "is_musical_rest": false,
+      "sync_accent": 0.747,
+      "novelty": 0.179,
+      "melody_sustain_run": 2
     },
     {
       "beat": 430,
@@ -34646,7 +36011,10 @@
           "str": 0.309
         }
       ],
-      "novelty": 0.179
+      "is_musical_rest": false,
+      "sync_accent": 0.45,
+      "novelty": 0.179,
+      "melody_sustain_run": 1
     },
     {
       "beat": 431,
@@ -34721,7 +36089,10 @@
           "str": 0.415
         }
       ],
-      "novelty": 0.179
+      "is_musical_rest": false,
+      "sync_accent": 0.556,
+      "novelty": 0.179,
+      "melody_sustain_run": 0
     },
     {
       "beat": 432,
@@ -34800,7 +36171,10 @@
           "str": 0.57
         }
       ],
-      "novelty": 0.27
+      "is_musical_rest": false,
+      "sync_accent": 0.859,
+      "novelty": 0.27,
+      "melody_sustain_run": 3
     },
     {
       "beat": 433,
@@ -34879,7 +36253,10 @@
           "str": 0.58
         }
       ],
-      "novelty": 0.27
+      "is_musical_rest": false,
+      "sync_accent": 0.774,
+      "novelty": 0.27,
+      "melody_sustain_run": 2
     },
     {
       "beat": 434,
@@ -34954,7 +36331,10 @@
           "str": 0.26
         }
       ],
-      "novelty": 0.27
+      "is_musical_rest": false,
+      "sync_accent": 0.632,
+      "novelty": 0.27,
+      "melody_sustain_run": 1
     },
     {
       "beat": 435,
@@ -35033,7 +36413,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.27
+      "is_musical_rest": false,
+      "sync_accent": 0.861,
+      "novelty": 0.27,
+      "melody_sustain_run": 0
     },
     {
       "beat": 436,
@@ -35112,7 +36495,10 @@
           "str": 0.254
         }
       ],
-      "novelty": 0.393
+      "is_musical_rest": false,
+      "sync_accent": 0.626,
+      "novelty": 0.393,
+      "melody_sustain_run": 0
     },
     {
       "beat": 437,
@@ -35183,7 +36569,10 @@
           "str": 0.015
         }
       ],
-      "novelty": 0.393
+      "is_musical_rest": false,
+      "sync_accent": 0.69,
+      "novelty": 0.393,
+      "melody_sustain_run": 0
     },
     {
       "beat": 438,
@@ -35258,7 +36647,10 @@
           "str": 0.41
         }
       ],
-      "novelty": 0.393
+      "is_musical_rest": false,
+      "sync_accent": 0.751,
+      "novelty": 0.393,
+      "melody_sustain_run": 0
     },
     {
       "beat": 439,
@@ -35325,7 +36717,10 @@
           "str": 0.097
         }
       ],
-      "novelty": 0.393
+      "is_musical_rest": false,
+      "sync_accent": 0.338,
+      "novelty": 0.393,
+      "melody_sustain_run": 0
     },
     {
       "beat": 440,
@@ -35400,7 +36795,10 @@
           "str": 0.172
         }
       ],
-      "novelty": 0.231
+      "is_musical_rest": false,
+      "sync_accent": 0.792,
+      "novelty": 0.231,
+      "melody_sustain_run": 0
     },
     {
       "beat": 441,
@@ -35475,7 +36873,10 @@
           "str": 0.303
         }
       ],
-      "novelty": 0.231
+      "is_musical_rest": false,
+      "sync_accent": 0.786,
+      "novelty": 0.231,
+      "melody_sustain_run": 1
     },
     {
       "beat": 442,
@@ -35554,7 +36955,10 @@
           "str": 0.34
         }
       ],
-      "novelty": 0.231
+      "is_musical_rest": false,
+      "sync_accent": 0.647,
+      "novelty": 0.231,
+      "melody_sustain_run": 0
     },
     {
       "beat": 443,
@@ -35625,7 +37029,10 @@
           "str": 0.04
         }
       ],
-      "novelty": 0.231
+      "is_musical_rest": false,
+      "sync_accent": 0.251,
+      "novelty": 0.231,
+      "melody_sustain_run": 0
     },
     {
       "beat": 444,
@@ -35704,7 +37111,10 @@
           "str": 0.52
         }
       ],
-      "novelty": 0.347
+      "is_musical_rest": false,
+      "sync_accent": 0.827,
+      "novelty": 0.347,
+      "melody_sustain_run": 0
     },
     {
       "beat": 445,
@@ -35775,7 +37185,10 @@
           "str": 0.089
         }
       ],
-      "novelty": 0.347
+      "is_musical_rest": false,
+      "sync_accent": 0.831,
+      "novelty": 0.347,
+      "melody_sustain_run": 1
     },
     {
       "beat": 446,
@@ -35854,7 +37267,10 @@
           "str": 0.371
         }
       ],
-      "novelty": 0.347
+      "is_musical_rest": false,
+      "sync_accent": 0.761,
+      "novelty": 0.347,
+      "melody_sustain_run": 0
     },
     {
       "beat": 447,
@@ -35933,7 +37349,10 @@
           "str": 0.611
         }
       ],
-      "novelty": 0.347
+      "is_musical_rest": false,
+      "sync_accent": 0.747,
+      "novelty": 0.347,
+      "melody_sustain_run": 4
     },
     {
       "beat": 448,
@@ -36012,7 +37431,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.286
+      "is_musical_rest": false,
+      "sync_accent": 0.811,
+      "novelty": 0.286,
+      "melody_sustain_run": 3
     },
     {
       "beat": 449,
@@ -36091,7 +37513,10 @@
           "str": 0.849
         }
       ],
-      "novelty": 0.286
+      "is_musical_rest": false,
+      "sync_accent": 0.645,
+      "novelty": 0.286,
+      "melody_sustain_run": 2
     },
     {
       "beat": 450,
@@ -36170,7 +37595,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.286
+      "is_musical_rest": false,
+      "sync_accent": 0.854,
+      "novelty": 0.286,
+      "melody_sustain_run": 1
     },
     {
       "beat": 451,
@@ -36245,7 +37673,10 @@
           "str": 0.212
         }
       ],
-      "novelty": 0.286
+      "is_musical_rest": false,
+      "sync_accent": 0.678,
+      "novelty": 0.286,
+      "melody_sustain_run": 0
     },
     {
       "beat": 452,
@@ -36320,7 +37751,10 @@
           "str": 0.163
         }
       ],
-      "novelty": 0.318
+      "is_musical_rest": false,
+      "sync_accent": 0.378,
+      "novelty": 0.318,
+      "melody_sustain_run": 1
     },
     {
       "beat": 453,
@@ -36391,7 +37825,10 @@
           "str": 0.459
         }
       ],
-      "novelty": 0.318
+      "is_musical_rest": false,
+      "sync_accent": 0.759,
+      "novelty": 0.318,
+      "melody_sustain_run": 0
     },
     {
       "beat": 454,
@@ -36470,7 +37907,10 @@
           "str": 0.511
         }
       ],
-      "novelty": 0.318
+      "is_musical_rest": false,
+      "sync_accent": 0.452,
+      "novelty": 0.318,
+      "melody_sustain_run": 1
     },
     {
       "beat": 455,
@@ -36549,7 +37989,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.318
+      "is_musical_rest": false,
+      "sync_accent": 0.696,
+      "novelty": 0.318,
+      "melody_sustain_run": 0
     },
     {
       "beat": 456,
@@ -36628,7 +38071,10 @@
           "str": 0.246
         }
       ],
-      "novelty": 0.233
+      "is_musical_rest": false,
+      "sync_accent": 0.733,
+      "novelty": 0.233,
+      "melody_sustain_run": 7
     },
     {
       "beat": 457,
@@ -36703,7 +38149,10 @@
           "str": 0.44
         }
       ],
-      "novelty": 0.233
+      "is_musical_rest": false,
+      "sync_accent": 0.757,
+      "novelty": 0.233,
+      "melody_sustain_run": 6
     },
     {
       "beat": 458,
@@ -36774,7 +38223,10 @@
           "str": 0.103
         }
       ],
-      "novelty": 0.233
+      "is_musical_rest": false,
+      "sync_accent": 0.338,
+      "novelty": 0.233,
+      "melody_sustain_run": 5
     },
     {
       "beat": 459,
@@ -36853,7 +38305,10 @@
           "str": 0.264
         }
       ],
-      "novelty": 0.233
+      "is_musical_rest": false,
+      "sync_accent": 0.599,
+      "novelty": 0.233,
+      "melody_sustain_run": 4
     },
     {
       "beat": 460,
@@ -36915,7 +38370,10 @@
           "str": 0.123
         }
       ],
-      "novelty": 0.088
+      "is_musical_rest": false,
+      "sync_accent": 0.131,
+      "novelty": 0.088,
+      "melody_sustain_run": 3
     },
     {
       "beat": 461,
@@ -36986,7 +38444,10 @@
           "str": 0.175
         }
       ],
-      "novelty": 0.088
+      "is_musical_rest": false,
+      "sync_accent": 0.633,
+      "novelty": 0.088,
+      "melody_sustain_run": 2
     },
     {
       "beat": 462,
@@ -37065,7 +38526,10 @@
           "str": 0.254
         }
       ],
-      "novelty": 0.088
+      "is_musical_rest": false,
+      "sync_accent": 0.513,
+      "novelty": 0.088,
+      "melody_sustain_run": 1
     },
     {
       "beat": 463,
@@ -37144,7 +38608,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.088
+      "is_musical_rest": false,
+      "sync_accent": 0.799,
+      "novelty": 0.088,
+      "melody_sustain_run": 0
     },
     {
       "beat": 464,
@@ -37219,7 +38686,10 @@
           "str": 0.262
         }
       ],
-      "novelty": 0.114
+      "is_musical_rest": false,
+      "sync_accent": 0.737,
+      "novelty": 0.114,
+      "melody_sustain_run": 0
     },
     {
       "beat": 465,
@@ -37290,7 +38760,10 @@
           "str": 0.117
         }
       ],
-      "novelty": 0.114
+      "is_musical_rest": false,
+      "sync_accent": 0.756,
+      "novelty": 0.114,
+      "melody_sustain_run": 0
     },
     {
       "beat": 466,
@@ -37369,7 +38842,10 @@
           "str": 0.603
         }
       ],
-      "novelty": 0.114
+      "is_musical_rest": false,
+      "sync_accent": 0.505,
+      "novelty": 0.114,
+      "melody_sustain_run": 1
     },
     {
       "beat": 467,
@@ -37440,7 +38916,10 @@
           "str": 0.206
         }
       ],
-      "novelty": 0.114
+      "is_musical_rest": false,
+      "sync_accent": 0.521,
+      "novelty": 0.114,
+      "melody_sustain_run": 0
     },
     {
       "beat": 468,
@@ -37519,7 +38998,10 @@
           "str": 0.236
         }
       ],
-      "novelty": 0.06
+      "is_musical_rest": false,
+      "sync_accent": 0.438,
+      "novelty": 0.06,
+      "melody_sustain_run": 1
     },
     {
       "beat": 469,
@@ -37594,7 +39076,10 @@
           "str": 0.261
         }
       ],
-      "novelty": 0.06
+      "is_musical_rest": false,
+      "sync_accent": 0.651,
+      "novelty": 0.06,
+      "melody_sustain_run": 0
     },
     {
       "beat": 470,
@@ -37669,7 +39154,10 @@
           "str": 0.561
         }
       ],
-      "novelty": 0.06
+      "is_musical_rest": false,
+      "sync_accent": 0.44,
+      "novelty": 0.06,
+      "melody_sustain_run": 6
     },
     {
       "beat": 471,
@@ -37744,7 +39232,10 @@
           "str": 0.493
         }
       ],
-      "novelty": 0.06
+      "is_musical_rest": false,
+      "sync_accent": 0.719,
+      "novelty": 0.06,
+      "melody_sustain_run": 5
     },
     {
       "beat": 472,
@@ -37823,7 +39314,10 @@
           "str": 0.275
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.759,
+      "novelty": 0.193,
+      "melody_sustain_run": 4
     },
     {
       "beat": 473,
@@ -37890,7 +39384,10 @@
           "str": 0.168
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.614,
+      "novelty": 0.193,
+      "melody_sustain_run": 3
     },
     {
       "beat": 474,
@@ -37965,7 +39462,10 @@
           "str": 0.458
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.433,
+      "novelty": 0.193,
+      "melody_sustain_run": 2
     },
     {
       "beat": 475,
@@ -38044,7 +39544,10 @@
           "str": 0.275
         }
       ],
-      "novelty": 0.193
+      "is_musical_rest": false,
+      "sync_accent": 0.616,
+      "novelty": 0.193,
+      "melody_sustain_run": 1
     },
     {
       "beat": 476,
@@ -38115,7 +39618,10 @@
           "str": 0.076
         }
       ],
-      "novelty": 0.319
+      "is_musical_rest": false,
+      "sync_accent": 0.369,
+      "novelty": 0.319,
+      "melody_sustain_run": 0
     },
     {
       "beat": 477,
@@ -38186,7 +39692,10 @@
           "str": 0.374
         }
       ],
-      "novelty": 0.319
+      "is_musical_rest": false,
+      "sync_accent": 0.492,
+      "novelty": 0.319,
+      "melody_sustain_run": 2
     },
     {
       "beat": 478,
@@ -38261,7 +39770,10 @@
           "str": 0.215
         }
       ],
-      "novelty": 0.319
+      "is_musical_rest": false,
+      "sync_accent": 0.677,
+      "novelty": 0.319,
+      "melody_sustain_run": 1
     },
     {
       "beat": 479,
@@ -38336,7 +39848,10 @@
           "str": 0.173
         }
       ],
-      "novelty": 0.319
+      "is_musical_rest": false,
+      "sync_accent": 0.755,
+      "novelty": 0.319,
+      "melody_sustain_run": 0
     },
     {
       "beat": 480,
@@ -38398,7 +39913,10 @@
           "str": 0.083
         }
       ],
-      "novelty": 0.795
+      "is_musical_rest": true,
+      "sync_accent": 0.068,
+      "novelty": 0.795,
+      "melody_sustain_run": 0
     },
     {
       "beat": 481,
@@ -38460,7 +39978,10 @@
           "str": 0.003
         }
       ],
-      "novelty": 0.795
+      "is_musical_rest": true,
+      "sync_accent": 0.107,
+      "novelty": 0.795,
+      "melody_sustain_run": 0
     },
     {
       "beat": 482,
@@ -38527,7 +40048,10 @@
           "str": 0.048
         }
       ],
-      "novelty": 0.795
+      "is_musical_rest": true,
+      "sync_accent": 0.137,
+      "novelty": 0.795,
+      "melody_sustain_run": 0
     },
     {
       "beat": 483,
@@ -38589,7 +40113,10 @@
           "str": 0.075
         }
       ],
-      "novelty": 0.795
+      "is_musical_rest": false,
+      "sync_accent": 0.132,
+      "novelty": 0.795,
+      "melody_sustain_run": 1
     },
     {
       "beat": 484,
@@ -38656,7 +40183,10 @@
           "str": 0.184
         }
       ],
-      "novelty": 0.398
+      "is_musical_rest": false,
+      "sync_accent": 0.206,
+      "novelty": 0.398,
+      "melody_sustain_run": 0
     },
     {
       "beat": 485,
@@ -38727,7 +40257,10 @@
           "str": 0.049
         }
       ],
-      "novelty": 0.398
+      "is_musical_rest": false,
+      "sync_accent": 0.586,
+      "novelty": 0.398,
+      "melody_sustain_run": 0
     },
     {
       "beat": 486,
@@ -38789,7 +40322,10 @@
           "str": 0.062
         }
       ],
-      "novelty": 0.398
+      "is_musical_rest": true,
+      "sync_accent": 0.08,
+      "novelty": 0.398,
+      "melody_sustain_run": 0
     },
     {
       "beat": 487,
@@ -38856,7 +40392,10 @@
           "str": 0.157
         }
       ],
-      "novelty": 0.398
+      "is_musical_rest": true,
+      "sync_accent": 0.205,
+      "novelty": 0.398,
+      "melody_sustain_run": 0
     },
     {
       "beat": 488,
@@ -38931,7 +40470,10 @@
           "str": 0.366
         }
       ],
-      "novelty": 0.664
+      "is_musical_rest": false,
+      "sync_accent": 0.775,
+      "novelty": 0.664,
+      "melody_sustain_run": 0
     },
     {
       "beat": 489,
@@ -39002,7 +40544,10 @@
           "str": 0.138
         }
       ],
-      "novelty": 0.664
+      "is_musical_rest": false,
+      "sync_accent": 0.851,
+      "novelty": 0.664,
+      "melody_sustain_run": 0
     },
     {
       "beat": 490,
@@ -39077,7 +40622,10 @@
           "str": 0.089
         }
       ],
-      "novelty": 0.664
+      "is_musical_rest": false,
+      "sync_accent": 0.306,
+      "novelty": 0.664,
+      "melody_sustain_run": 0
     },
     {
       "beat": 491,
@@ -39152,7 +40700,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.664
+      "is_musical_rest": false,
+      "sync_accent": 0.733,
+      "novelty": 0.664,
+      "melody_sustain_run": 0
     },
     {
       "beat": 492,
@@ -39231,7 +40782,10 @@
           "str": 0.27
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.799,
+      "novelty": 0.33,
+      "melody_sustain_run": 1
     },
     {
       "beat": 493,
@@ -39302,7 +40856,10 @@
           "str": 0.605
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.7,
+      "novelty": 0.33,
+      "melody_sustain_run": 0
     },
     {
       "beat": 494,
@@ -39377,7 +40934,10 @@
           "str": 0.312
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.742,
+      "novelty": 0.33,
+      "melody_sustain_run": 0
     },
     {
       "beat": 495,
@@ -39452,7 +41012,10 @@
           "str": 0.419
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.545,
+      "novelty": 0.33,
+      "melody_sustain_run": 0
     },
     {
       "beat": 496,
@@ -39527,7 +41090,10 @@
           "str": 0.125
         }
       ],
-      "novelty": 0.279
+      "is_musical_rest": false,
+      "sync_accent": 0.753,
+      "novelty": 0.279,
+      "melody_sustain_run": 0
     },
     {
       "beat": 497,
@@ -39606,7 +41172,10 @@
           "str": 0.397
         }
       ],
-      "novelty": 0.279
+      "is_musical_rest": false,
+      "sync_accent": 0.672,
+      "novelty": 0.279,
+      "melody_sustain_run": 0
     },
     {
       "beat": 498,
@@ -39685,7 +41254,10 @@
           "str": 0.256
         }
       ],
-      "novelty": 0.279
+      "is_musical_rest": false,
+      "sync_accent": 0.83,
+      "novelty": 0.279,
+      "melody_sustain_run": 0
     },
     {
       "beat": 499,
@@ -39756,7 +41328,10 @@
           "str": 0.148
         }
       ],
-      "novelty": 0.279
+      "is_musical_rest": false,
+      "sync_accent": 0.673,
+      "novelty": 0.279,
+      "melody_sustain_run": 0
     },
     {
       "beat": 500,
@@ -39831,7 +41406,10 @@
           "str": 0.458
         }
       ],
-      "novelty": 0.304
+      "is_musical_rest": false,
+      "sync_accent": 0.873,
+      "novelty": 0.304,
+      "melody_sustain_run": 6
     },
     {
       "beat": 501,
@@ -39910,7 +41488,10 @@
           "str": 0.396
         }
       ],
-      "novelty": 0.304
+      "is_musical_rest": false,
+      "sync_accent": 0.671,
+      "novelty": 0.304,
+      "melody_sustain_run": 5
     },
     {
       "beat": 502,
@@ -39989,7 +41570,10 @@
           "str": 0.716
         }
       ],
-      "novelty": 0.304
+      "is_musical_rest": false,
+      "sync_accent": 0.869,
+      "novelty": 0.304,
+      "melody_sustain_run": 4
     },
     {
       "beat": 503,
@@ -40064,7 +41648,10 @@
           "str": 0.117
         }
       ],
-      "novelty": 0.304
+      "is_musical_rest": false,
+      "sync_accent": 0.64,
+      "novelty": 0.304,
+      "melody_sustain_run": 3
     },
     {
       "beat": 504,
@@ -40143,7 +41730,10 @@
           "str": 0.472
         }
       ],
-      "novelty": 0.208
+      "is_musical_rest": false,
+      "sync_accent": 0.724,
+      "novelty": 0.208,
+      "melody_sustain_run": 2
     },
     {
       "beat": 505,
@@ -40214,7 +41804,10 @@
           "str": 0.029
         }
       ],
-      "novelty": 0.208
+      "is_musical_rest": false,
+      "sync_accent": 0.852,
+      "novelty": 0.208,
+      "melody_sustain_run": 1
     },
     {
       "beat": 506,
@@ -40293,7 +41886,10 @@
           "str": 0.488
         }
       ],
-      "novelty": 0.208
+      "is_musical_rest": false,
+      "sync_accent": 0.785,
+      "novelty": 0.208,
+      "melody_sustain_run": 0
     },
     {
       "beat": 507,
@@ -40364,7 +41960,10 @@
           "str": 0.434
         }
       ],
-      "novelty": 0.208
+      "is_musical_rest": false,
+      "sync_accent": 0.345,
+      "novelty": 0.208,
+      "melody_sustain_run": 0
     },
     {
       "beat": 508,
@@ -40443,7 +42042,10 @@
           "str": 0.402
         }
       ],
-      "novelty": 0.264
+      "is_musical_rest": false,
+      "sync_accent": 0.768,
+      "novelty": 0.264,
+      "melody_sustain_run": 1
     },
     {
       "beat": 509,
@@ -40514,7 +42116,10 @@
           "str": 0.167
         }
       ],
-      "novelty": 0.264
+      "is_musical_rest": false,
+      "sync_accent": 0.381,
+      "novelty": 0.264,
+      "melody_sustain_run": 0
     },
     {
       "beat": 510,
@@ -40581,7 +42186,10 @@
           "str": 0.127
         }
       ],
-      "novelty": 0.264
+      "is_musical_rest": false,
+      "sync_accent": 0.245,
+      "novelty": 0.264,
+      "melody_sustain_run": 0
     },
     {
       "beat": 511,
@@ -40656,7 +42264,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.264
+      "is_musical_rest": false,
+      "sync_accent": 0.704,
+      "novelty": 0.264,
+      "melody_sustain_run": 0
     },
     {
       "beat": 512,
@@ -40731,7 +42342,10 @@
           "str": 0.124
         }
       ],
-      "novelty": 0.217
+      "is_musical_rest": false,
+      "sync_accent": 0.812,
+      "novelty": 0.217,
+      "melody_sustain_run": 2
     },
     {
       "beat": 513,
@@ -40802,7 +42416,10 @@
           "str": 0.059
         }
       ],
-      "novelty": 0.217
+      "is_musical_rest": false,
+      "sync_accent": 0.486,
+      "novelty": 0.217,
+      "melody_sustain_run": 1
     },
     {
       "beat": 514,
@@ -40877,7 +42494,10 @@
           "str": 0.903
         }
       ],
-      "novelty": 0.217
+      "is_musical_rest": false,
+      "sync_accent": 0.815,
+      "novelty": 0.217,
+      "melody_sustain_run": 0
     },
     {
       "beat": 515,
@@ -40956,7 +42576,10 @@
           "str": 0.37
         }
       ],
-      "novelty": 0.217
+      "is_musical_rest": false,
+      "sync_accent": 0.864,
+      "novelty": 0.217,
+      "melody_sustain_run": 0
     },
     {
       "beat": 516,
@@ -41035,7 +42658,10 @@
           "str": 0.308
         }
       ],
-      "novelty": 0.297
+      "is_musical_rest": false,
+      "sync_accent": 0.629,
+      "novelty": 0.297,
+      "melody_sustain_run": 0
     },
     {
       "beat": 517,
@@ -41114,7 +42740,10 @@
           "str": 0.373
         }
       ],
-      "novelty": 0.297
+      "is_musical_rest": false,
+      "sync_accent": 0.732,
+      "novelty": 0.297,
+      "melody_sustain_run": 3
     },
     {
       "beat": 518,
@@ -41189,7 +42818,10 @@
           "str": 0.135
         }
       ],
-      "novelty": 0.297
+      "is_musical_rest": false,
+      "sync_accent": 0.657,
+      "novelty": 0.297,
+      "melody_sustain_run": 2
     },
     {
       "beat": 519,
@@ -41268,7 +42900,10 @@
           "str": 0.637
         }
       ],
-      "novelty": 0.297
+      "is_musical_rest": false,
+      "sync_accent": 0.778,
+      "novelty": 0.297,
+      "melody_sustain_run": 1
     },
     {
       "beat": 520,
@@ -41343,7 +42978,10 @@
           "str": 0.586
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.53,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 521,
@@ -41418,7 +43056,10 @@
           "str": 0.215
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.765,
+      "novelty": 0.092,
+      "melody_sustain_run": 26
     },
     {
       "beat": 522,
@@ -41497,7 +43138,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.741,
+      "novelty": 0.092,
+      "melody_sustain_run": 25
     },
     {
       "beat": 523,
@@ -41576,7 +43220,10 @@
           "str": 0.281
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.737,
+      "novelty": 0.092,
+      "melody_sustain_run": 24
     },
     {
       "beat": 524,
@@ -41655,7 +43302,10 @@
           "str": 0.354
         }
       ],
-      "novelty": 0.165
+      "is_musical_rest": false,
+      "sync_accent": 0.72,
+      "novelty": 0.165,
+      "melody_sustain_run": 23
     },
     {
       "beat": 525,
@@ -41730,7 +43380,10 @@
           "str": 0.265
         }
       ],
-      "novelty": 0.165
+      "is_musical_rest": false,
+      "sync_accent": 0.699,
+      "novelty": 0.165,
+      "melody_sustain_run": 22
     },
     {
       "beat": 526,
@@ -41809,7 +43462,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.165
+      "is_musical_rest": false,
+      "sync_accent": 0.748,
+      "novelty": 0.165,
+      "melody_sustain_run": 21
     },
     {
       "beat": 527,
@@ -41884,7 +43540,10 @@
           "str": 0.188
         }
       ],
-      "novelty": 0.165
+      "is_musical_rest": false,
+      "sync_accent": 0.697,
+      "novelty": 0.165,
+      "melody_sustain_run": 20
     },
     {
       "beat": 528,
@@ -41951,7 +43610,10 @@
           "str": 0.194
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.303,
+      "novelty": 0.061,
+      "melody_sustain_run": 19
     },
     {
       "beat": 529,
@@ -42030,7 +43692,10 @@
           "str": 0.498
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.746,
+      "novelty": 0.061,
+      "melody_sustain_run": 18
     },
     {
       "beat": 530,
@@ -42109,7 +43774,10 @@
           "str": 0.289
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.751,
+      "novelty": 0.061,
+      "melody_sustain_run": 17
     },
     {
       "beat": 531,
@@ -42184,7 +43852,10 @@
           "str": 0.332
         }
       ],
-      "novelty": 0.061
+      "is_musical_rest": false,
+      "sync_accent": 0.795,
+      "novelty": 0.061,
+      "melody_sustain_run": 16
     },
     {
       "beat": 532,
@@ -42263,7 +43934,10 @@
           "str": 0.791
         }
       ],
-      "novelty": 0.139
+      "is_musical_rest": false,
+      "sync_accent": 0.674,
+      "novelty": 0.139,
+      "melody_sustain_run": 15
     },
     {
       "beat": 533,
@@ -42338,7 +44012,10 @@
           "str": 0.766
         }
       ],
-      "novelty": 0.139
+      "is_musical_rest": false,
+      "sync_accent": 0.814,
+      "novelty": 0.139,
+      "melody_sustain_run": 14
     },
     {
       "beat": 534,
@@ -42417,7 +44094,10 @@
           "str": 0.553
         }
       ],
-      "novelty": 0.139
+      "is_musical_rest": false,
+      "sync_accent": 0.682,
+      "novelty": 0.139,
+      "melody_sustain_run": 13
     },
     {
       "beat": 535,
@@ -42492,7 +44172,10 @@
           "str": 0.127
         }
       ],
-      "novelty": 0.139
+      "is_musical_rest": false,
+      "sync_accent": 0.769,
+      "novelty": 0.139,
+      "melody_sustain_run": 12
     },
     {
       "beat": 536,
@@ -42567,7 +44250,10 @@
           "str": 0.29
         }
       ],
-      "novelty": 0.138
+      "is_musical_rest": false,
+      "sync_accent": 0.589,
+      "novelty": 0.138,
+      "melody_sustain_run": 11
     },
     {
       "beat": 537,
@@ -42638,7 +44324,10 @@
           "str": 0.168
         }
       ],
-      "novelty": 0.138
+      "is_musical_rest": false,
+      "sync_accent": 0.468,
+      "novelty": 0.138,
+      "melody_sustain_run": 10
     },
     {
       "beat": 538,
@@ -42713,7 +44402,10 @@
           "str": 0.335
         }
       ],
-      "novelty": 0.138
+      "is_musical_rest": false,
+      "sync_accent": 0.423,
+      "novelty": 0.138,
+      "melody_sustain_run": 9
     },
     {
       "beat": 539,
@@ -42792,7 +44484,10 @@
           "str": 0.666
         }
       ],
-      "novelty": 0.138
+      "is_musical_rest": false,
+      "sync_accent": 0.774,
+      "novelty": 0.138,
+      "melody_sustain_run": 8
     },
     {
       "beat": 540,
@@ -42863,7 +44558,10 @@
           "str": 0.507
         }
       ],
-      "novelty": 0.207
+      "is_musical_rest": false,
+      "sync_accent": 0.517,
+      "novelty": 0.207,
+      "melody_sustain_run": 7
     },
     {
       "beat": 541,
@@ -42942,7 +44640,10 @@
           "str": 0.273
         }
       ],
-      "novelty": 0.207
+      "is_musical_rest": false,
+      "sync_accent": 0.728,
+      "novelty": 0.207,
+      "melody_sustain_run": 6
     },
     {
       "beat": 542,
@@ -43021,7 +44722,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.207
+      "is_musical_rest": false,
+      "sync_accent": 0.741,
+      "novelty": 0.207,
+      "melody_sustain_run": 5
     },
     {
       "beat": 543,
@@ -43100,7 +44804,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.207
+      "is_musical_rest": false,
+      "sync_accent": 0.792,
+      "novelty": 0.207,
+      "melody_sustain_run": 4
     },
     {
       "beat": 544,
@@ -43179,7 +44886,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.274
+      "is_musical_rest": false,
+      "sync_accent": 0.871,
+      "novelty": 0.274,
+      "melody_sustain_run": 3
     },
     {
       "beat": 545,
@@ -43258,7 +44968,10 @@
           "str": 0.302
         }
       ],
-      "novelty": 0.274
+      "is_musical_rest": false,
+      "sync_accent": 0.736,
+      "novelty": 0.274,
+      "melody_sustain_run": 2
     },
     {
       "beat": 546,
@@ -43333,7 +45046,10 @@
           "str": 0.183
         }
       ],
-      "novelty": 0.274
+      "is_musical_rest": false,
+      "sync_accent": 0.722,
+      "novelty": 0.274,
+      "melody_sustain_run": 1
     },
     {
       "beat": 547,
@@ -43412,7 +45128,10 @@
           "str": 0.295
         }
       ],
-      "novelty": 0.274
+      "is_musical_rest": false,
+      "sync_accent": 0.738,
+      "novelty": 0.274,
+      "melody_sustain_run": 0
     },
     {
       "beat": 548,
@@ -43491,7 +45210,10 @@
           "str": 0.38
         }
       ],
-      "novelty": 0.445
+      "is_musical_rest": false,
+      "sync_accent": 0.584,
+      "novelty": 0.445,
+      "melody_sustain_run": 0
     },
     {
       "beat": 549,
@@ -43562,7 +45284,10 @@
           "str": 0.15
         }
       ],
-      "novelty": 0.445
+      "is_musical_rest": false,
+      "sync_accent": 0.846,
+      "novelty": 0.445,
+      "melody_sustain_run": 0
     },
     {
       "beat": 550,
@@ -43641,7 +45366,10 @@
           "str": 0.492
         }
       ],
-      "novelty": 0.445
+      "is_musical_rest": false,
+      "sync_accent": 0.839,
+      "novelty": 0.445,
+      "melody_sustain_run": 0
     },
     {
       "beat": 551,
@@ -43716,7 +45444,10 @@
           "str": 0.065
         }
       ],
-      "novelty": 0.445
+      "is_musical_rest": false,
+      "sync_accent": 0.325,
+      "novelty": 0.445,
+      "melody_sustain_run": 0
     },
     {
       "beat": 552,
@@ -43791,7 +45522,10 @@
           "str": 0.161
         }
       ],
-      "novelty": 0.277
+      "is_musical_rest": false,
+      "sync_accent": 0.78,
+      "novelty": 0.277,
+      "melody_sustain_run": 0
     },
     {
       "beat": 553,
@@ -43866,7 +45600,10 @@
           "str": 0.382
         }
       ],
-      "novelty": 0.277
+      "is_musical_rest": false,
+      "sync_accent": 0.853,
+      "novelty": 0.277,
+      "melody_sustain_run": 0
     },
     {
       "beat": 554,
@@ -43945,7 +45682,10 @@
           "str": 0.477
         }
       ],
-      "novelty": 0.277
+      "is_musical_rest": false,
+      "sync_accent": 0.749,
+      "novelty": 0.277,
+      "melody_sustain_run": 0
     },
     {
       "beat": 555,
@@ -44016,7 +45756,10 @@
           "str": 0.295
         }
       ],
-      "novelty": 0.277
+      "is_musical_rest": false,
+      "sync_accent": 0.283,
+      "novelty": 0.277,
+      "melody_sustain_run": 0
     },
     {
       "beat": 556,
@@ -44095,7 +45838,10 @@
           "str": 0.92
         }
       ],
-      "novelty": 0.706
+      "is_musical_rest": false,
+      "sync_accent": 0.78,
+      "novelty": 0.706,
+      "melody_sustain_run": 0
     },
     {
       "beat": 557,
@@ -44174,7 +45920,10 @@
           "str": 0.665
         }
       ],
-      "novelty": 0.706
+      "is_musical_rest": false,
+      "sync_accent": 0.761,
+      "novelty": 0.706,
+      "melody_sustain_run": 0
     },
     {
       "beat": 558,
@@ -44253,7 +46002,10 @@
           "str": 0.612
         }
       ],
-      "novelty": 0.706
+      "is_musical_rest": false,
+      "sync_accent": 0.726,
+      "novelty": 0.706,
+      "melody_sustain_run": 0
     },
     {
       "beat": 559,
@@ -44328,7 +46080,10 @@
           "str": 0.82
         }
       ],
-      "novelty": 0.706
+      "is_musical_rest": false,
+      "sync_accent": 0.797,
+      "novelty": 0.706,
+      "melody_sustain_run": 9
     },
     {
       "beat": 560,
@@ -44407,7 +46162,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": false,
+      "sync_accent": 0.815,
+      "novelty": 1.0,
+      "melody_sustain_run": 8
     },
     {
       "beat": 561,
@@ -44486,7 +46244,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": false,
+      "sync_accent": 0.596,
+      "novelty": 1.0,
+      "melody_sustain_run": 7
     },
     {
       "beat": 562,
@@ -44565,7 +46326,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": false,
+      "sync_accent": 0.581,
+      "novelty": 1.0,
+      "melody_sustain_run": 6
     },
     {
       "beat": 563,
@@ -44644,7 +46408,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 1.0
+      "is_musical_rest": false,
+      "sync_accent": 0.587,
+      "novelty": 1.0,
+      "melody_sustain_run": 5
     },
     {
       "beat": 564,
@@ -44723,7 +46490,10 @@
           "str": 0.589
         }
       ],
-      "novelty": 0.183
+      "is_musical_rest": false,
+      "sync_accent": 0.869,
+      "novelty": 0.183,
+      "melody_sustain_run": 4
     },
     {
       "beat": 565,
@@ -44802,7 +46572,10 @@
           "str": 0.85
         }
       ],
-      "novelty": 0.183
+      "is_musical_rest": false,
+      "sync_accent": 0.584,
+      "novelty": 0.183,
+      "melody_sustain_run": 3
     },
     {
       "beat": 566,
@@ -44881,7 +46654,10 @@
           "str": 0.606
         }
       ],
-      "novelty": 0.183
+      "is_musical_rest": false,
+      "sync_accent": 0.631,
+      "novelty": 0.183,
+      "melody_sustain_run": 2
     },
     {
       "beat": 567,
@@ -44960,7 +46736,10 @@
           "str": 0.563
         }
       ],
-      "novelty": 0.183
+      "is_musical_rest": false,
+      "sync_accent": 0.811,
+      "novelty": 0.183,
+      "melody_sustain_run": 1
     },
     {
       "beat": 568,
@@ -45035,7 +46814,10 @@
           "str": 0.377
         }
       ],
-      "novelty": 0.945
+      "is_musical_rest": false,
+      "sync_accent": 0.366,
+      "novelty": 0.945,
+      "melody_sustain_run": 0
     },
     {
       "beat": 569,
@@ -45114,7 +46896,10 @@
           "str": 0.259
         }
       ],
-      "novelty": 0.945
+      "is_musical_rest": false,
+      "sync_accent": 0.489,
+      "novelty": 0.945,
+      "melody_sustain_run": 0
     },
     {
       "beat": 570,
@@ -45185,7 +46970,10 @@
           "str": 0.212
         }
       ],
-      "novelty": 0.945
+      "is_musical_rest": false,
+      "sync_accent": 0.467,
+      "novelty": 0.945,
+      "melody_sustain_run": 0
     },
     {
       "beat": 571,
@@ -45252,7 +47040,10 @@
           "str": 0.164
         }
       ],
-      "novelty": 0.945
+      "is_musical_rest": false,
+      "sync_accent": 0.694,
+      "novelty": 0.945,
+      "melody_sustain_run": 0
     },
     {
       "beat": 572,
@@ -45319,7 +47110,10 @@
           "str": 0.198
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.541,
+      "novelty": 0.33,
+      "melody_sustain_run": 0
     },
     {
       "beat": 573,
@@ -45390,7 +47184,10 @@
           "str": 0.167
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.575,
+      "novelty": 0.33,
+      "melody_sustain_run": 0
     },
     {
       "beat": 574,
@@ -45461,7 +47258,10 @@
           "str": 0.088
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.687,
+      "novelty": 0.33,
+      "melody_sustain_run": 0
     },
     {
       "beat": 575,
@@ -45536,7 +47336,10 @@
           "str": 0.322
         }
       ],
-      "novelty": 0.33
+      "is_musical_rest": false,
+      "sync_accent": 0.439,
+      "novelty": 0.33,
+      "melody_sustain_run": 7
     },
     {
       "beat": 576,
@@ -45611,7 +47414,10 @@
           "str": 0.2
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.602,
+      "novelty": 0.077,
+      "melody_sustain_run": 6
     },
     {
       "beat": 577,
@@ -45682,7 +47488,10 @@
           "str": 0.078
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.499,
+      "novelty": 0.077,
+      "melody_sustain_run": 5
     },
     {
       "beat": 578,
@@ -45761,7 +47570,10 @@
           "str": 0.505
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.566,
+      "novelty": 0.077,
+      "melody_sustain_run": 4
     },
     {
       "beat": 579,
@@ -45832,7 +47644,10 @@
           "str": 0.177
         }
       ],
-      "novelty": 0.077
+      "is_musical_rest": false,
+      "sync_accent": 0.38,
+      "novelty": 0.077,
+      "melody_sustain_run": 3
     },
     {
       "beat": 580,
@@ -45907,7 +47722,10 @@
           "str": 0.258
         }
       ],
-      "novelty": 0.068
+      "is_musical_rest": false,
+      "sync_accent": 0.379,
+      "novelty": 0.068,
+      "melody_sustain_run": 2
     },
     {
       "beat": 581,
@@ -45986,7 +47804,10 @@
           "str": 0.725
         }
       ],
-      "novelty": 0.068
+      "is_musical_rest": false,
+      "sync_accent": 0.625,
+      "novelty": 0.068,
+      "melody_sustain_run": 1
     },
     {
       "beat": 582,
@@ -46065,7 +47886,10 @@
           "str": 0.331
         }
       ],
-      "novelty": 0.068
+      "is_musical_rest": false,
+      "sync_accent": 0.724,
+      "novelty": 0.068,
+      "melody_sustain_run": 0
     },
     {
       "beat": 583,
@@ -46140,7 +47964,10 @@
           "str": 0.15
         }
       ],
-      "novelty": 0.068
+      "is_musical_rest": false,
+      "sync_accent": 0.666,
+      "novelty": 0.068,
+      "melody_sustain_run": 0
     },
     {
       "beat": 584,
@@ -46215,7 +48042,10 @@
           "str": 0.72
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.608,
+      "novelty": 0.056,
+      "melody_sustain_run": 3
     },
     {
       "beat": 585,
@@ -46290,7 +48120,10 @@
           "str": 0.477
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.615,
+      "novelty": 0.056,
+      "melody_sustain_run": 2
     },
     {
       "beat": 586,
@@ -46357,7 +48190,10 @@
           "str": 0.111
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.485,
+      "novelty": 0.056,
+      "melody_sustain_run": 1
     },
     {
       "beat": 587,
@@ -46424,7 +48260,10 @@
           "str": 0.175
         }
       ],
-      "novelty": 0.056
+      "is_musical_rest": false,
+      "sync_accent": 0.637,
+      "novelty": 0.056,
+      "melody_sustain_run": 0
     },
     {
       "beat": 588,
@@ -46491,7 +48330,10 @@
           "str": 0.199
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.187,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 589,
@@ -46566,7 +48408,10 @@
           "str": 0.401
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.563,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 590,
@@ -46633,7 +48478,10 @@
           "str": 0.147
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.32,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 591,
@@ -46708,7 +48556,10 @@
           "str": 0.191
         }
       ],
-      "novelty": 0.092
+      "is_musical_rest": false,
+      "sync_accent": 0.726,
+      "novelty": 0.092,
+      "melody_sustain_run": 0
     },
     {
       "beat": 592,
@@ -46779,7 +48630,10 @@
           "str": 0.148
         }
       ],
-      "novelty": 0.296
+      "is_musical_rest": false,
+      "sync_accent": 0.748,
+      "novelty": 0.296,
+      "melody_sustain_run": 12
     },
     {
       "beat": 593,
@@ -46850,7 +48704,10 @@
           "str": 0.136
         }
       ],
-      "novelty": 0.296
+      "is_musical_rest": false,
+      "sync_accent": 0.76,
+      "novelty": 0.296,
+      "melody_sustain_run": 11
     },
     {
       "beat": 594,
@@ -46929,7 +48786,10 @@
           "str": 0.35
         }
       ],
-      "novelty": 0.296
+      "is_musical_rest": false,
+      "sync_accent": 0.494,
+      "novelty": 0.296,
+      "melody_sustain_run": 10
     },
     {
       "beat": 595,
@@ -47008,7 +48868,10 @@
           "str": 0.235
         }
       ],
-      "novelty": 0.296
+      "is_musical_rest": false,
+      "sync_accent": 0.587,
+      "novelty": 0.296,
+      "melody_sustain_run": 9
     },
     {
       "beat": 596,
@@ -47079,7 +48942,10 @@
           "str": 0.698
         }
       ],
-      "novelty": 0.483
+      "is_musical_rest": false,
+      "sync_accent": 0.598,
+      "novelty": 0.483,
+      "melody_sustain_run": 8
     },
     {
       "beat": 597,
@@ -47154,7 +49020,10 @@
           "str": 0.394
         }
       ],
-      "novelty": 0.483
+      "is_musical_rest": false,
+      "sync_accent": 0.782,
+      "novelty": 0.483,
+      "melody_sustain_run": 7
     },
     {
       "beat": 598,
@@ -47233,7 +49102,10 @@
           "str": 0.5
         }
       ],
-      "novelty": 0.483
+      "is_musical_rest": false,
+      "sync_accent": 0.571,
+      "novelty": 0.483,
+      "melody_sustain_run": 6
     },
     {
       "beat": 599,
@@ -47308,7 +49180,10 @@
           "str": 0.165
         }
       ],
-      "novelty": 0.483
+      "is_musical_rest": false,
+      "sync_accent": 0.237,
+      "novelty": 0.483,
+      "melody_sustain_run": 5
     },
     {
       "beat": 600,
@@ -47387,7 +49262,10 @@
           "str": 0.219
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.218,
+      "novelty": 0.565,
+      "melody_sustain_run": 4
     },
     {
       "beat": 601,
@@ -47462,7 +49340,10 @@
           "str": 0.147
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.221,
+      "novelty": 0.565,
+      "melody_sustain_run": 3
     },
     {
       "beat": 602,
@@ -47529,7 +49410,10 @@
           "str": 0.18
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.206,
+      "novelty": 0.565,
+      "melody_sustain_run": 2
     },
     {
       "beat": 603,
@@ -47596,7 +49480,10 @@
           "str": 0.14
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.179,
+      "novelty": 0.565,
+      "melody_sustain_run": 1
     },
     {
       "beat": 604,
@@ -47663,7 +49550,10 @@
           "str": 0.002
         }
       ],
-      "novelty": 0.565
+      "is_musical_rest": false,
+      "sync_accent": 0.183,
+      "novelty": 0.565,
+      "melody_sustain_run": 0
     }
   ],
   "energy_curve": [

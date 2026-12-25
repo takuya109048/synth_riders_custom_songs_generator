@@ -139,8 +139,8 @@ def build_data_container(bpm: float, diff_spec: dict[str, Any]) -> synth_format.
         beat = float(wall["beat"])
         # chart.json の壁 x, y は公式エディタ標準位置 (WALL_OFFSETS) からの相対オフセットとする。
         # (0.0, 0.0) を指定すれば公式エディタと同じ安全で避けやすい標準位置に配置される。
-        rel_x = float(wall.get("x", 0.0))
-        rel_y = float(wall.get("y", 0.0))
+        rel_x = float(wall.get("x", wall.get("offset_x", 0.0)))
+        rel_y = float(wall.get("y", wall.get("offset_y", 0.0)))
         angle = float(wall.get("angle", 0.0))
         wid, default_offset = synth_format.WALL_TYPES[wtype]
         grid_x = default_offset[0] + rel_x
