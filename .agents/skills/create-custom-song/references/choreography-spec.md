@@ -1,15 +1,19 @@
-# Synth Riders コレオグラフィ＆深層ダンス設計仕様（統合リファレンス v13）
+# Synth Riders コレオグラフィ＆深層ダンス設計仕様（統合リファレンス v14）
 
-「**13 種編曲（アレンジ）技法ハイブリッド検出（`scripts/detect_arrangement.py`）× イベント駆動コレオグラフィ演出**」「InfernoSaber 深層楽曲解析 × AIST++ プロダンサー 3D モーション学習モデル（完全決定論化 `DanceFlowDiT`）× Synth Riders 王道ダンスパターン語彙」「ライン主軸化＆ライン上テンポ同期プロット（Note-on-Rail）」「アクセントクロス限定＆持続クロス追従完全禁止」「物理的に現実的な壁配置＆壁前予兆誘導」「`motif_group` による A/B メロ・サビ・転調ラスサビの構造的再現＆発展」「実機プレイアビリティ自動修正クローズドループ（`scripts/playability_repair.py`）」を 1 本に集約した設計・監査基準。
+「**6 ステム音源分離（`htdemucs_6s` ＋上モノ統合 `lead_inst`）＆2 層主役度（Saliency）解析（`scripts/stem_saliency.py`）× ボーカル優先主役発音駆動デコーダ**」「**13 種編曲（アレンジ）技法ハイブリッド検出（`scripts/detect_arrangement.py`）× イベント駆動コレオグラフィ演出**」「InfernoSaber 深層楽曲解析 × AIST++ プロダンサー 3D モーション学習モデル（完全決定論化 `DanceFlowDiT`）× Synth Riders 王道ダンスパターン語彙」「ライン主軸化＆主役同期 Note-on-Rail」「アクセントクロス限定＆持続クロス追従完全禁止」「物理的に現実的な壁配置＆壁前予兆誘導」「`motif_group` による A/B メロ・サビ・転調ラスサビの構造的再現＆発展」「実機プレイアビリティ自動修正クローズドループ（`scripts/playability_repair.py`）」を 1 本に集約した設計・監査基準。
 
 ---
 
-## 0. v13 編曲イベント駆動・高精度音楽同期・ライン主軸×深層ダンスアーキテクチャ（`scripts/generate_dance_chart.py`）
+## 0. v14 6 ステム主役度×編曲イベント駆動・ライン主軸×深層ダンスアーキテクチャ（`scripts/stem_saliency.py`, `scripts/generate_dance_chart.py`）
 
-機械的なランダム感・ドット偏重・不格好な持続クロス・非現実的な壁の解消に加え、楽曲のつなぎ目やドラマチックな展開をそのまま身体動作で味わうため、v13 では 13 種の編曲技法ハイブリッド検出・イベント駆動演出・完全決定論化・編曲同期監査を統合する：
+機械的なランダム感・ドット偏重・固定テンプレートへの当てはめを排し、「その瞬間一番目立つパート（歌・ドラム・ギター・リード・ベース）の実際の発音・伸び・キメ」をそのまま全身ダンスへ変換するため、v14 では 6 ステム分離＋2 層主役度解析・主役発音駆動デコーダ・主役同期監査を v13 の 13 種編曲イベント駆動の上へ統合する：
 
-1. **InfernoSaber 深層楽曲解析 (`scripts/inferno_audio.py`) × v13 音源構造＆13 技法ハイブリッド解析 (`scripts/analyze_audio.py`, `scripts/detect_arrangement.py`)**:
-   - Hugging Face 公開重み（`BierHerr/InfernoSaber`, `v2_expert`）の **63 次元 16 分拍同期特徴量** と、`analyze_audio.py` の実音 `sub_events`・休符判定（`is_musical_rest`）・メロディ持続長（`melody_sustain_run`）・同期アクセント（`sync_accent`）・モチーフ反復グループ（`motif_group`, 転調ラスサビの自動モチーフ紐づけ込み）を統合する。
+0. **6 ステム音源分離＆2 層主役度（Saliency）解析 (`scripts/stem_saliency.py`, `scripts/analyze_audio.py`)**:
+   - `demucs-infer` の `htdemucs_6s` により `vocals`, `drums`, `bass`, `guitar`, `piano`, `other` を分離し、`lead_inst = guitar + piano + other` の上モノ統合波形を同時生成してギター/ピアノ/シンセ間のリーク滲みを吸収（分離波形は `sources/.stems_cache/` に float16 圧縮キャッシュ。`--no-stems` や旧 `analysis.json` は同一スキーマの HPSS フォールバックで完全後方互換）。
+   - ミックス基準の存在ゲート（微小リークの主役誤認防止）、ボーカル VAD ＋ `librosa.yin` F0 音程輪郭＆音程ジャンプ発音検出、非対称子音スナップ窓、ドラム純粋ステムの `kick`/`snare`/`hat` フラックス、ギター優位比判定により、**Layer 1（小節単位 `phrase_focus`：ヒステリシス付きボーカル優先主役判定）** と **Layer 2（16 分スロット単位 `salient_events`：歌優先＋歌の隙間での楽器自動バトンタッチ＋マルチステム同時強打 `is_unison`＋連続ボーカルロングトーン `vocal_sustain_spans`）** を生成する。
+   - 譜面デコーダ（`generate_dance_chart.py`）では、`_resolve_salient_rail_window()` でボーカル/リードのロングトーン終端へレール長をスナップし Y 軌道へ音程輪郭を反映、`_select_salient_beats_in_window()`（貪欲パッキング飢餓防止の局所スナップ付き）で歌の語頭・食い（シンコペーション）・ドラム/ギター/ベースの実アクセントへ打点を優先配置し、`is_unison` 拍で両手インパクトを強調する。
+1. **InfernoSaber 深層楽曲解析 (`scripts/inferno_audio.py`) × v14 音源構造＆13 技法ハイブリッド解析 (`scripts/analyze_audio.py`, `scripts/detect_arrangement.py`)**:
+   - Hugging Face 公開重み（`BierHerr/InfernoSaber`, `v2_expert`）の **63 次元 16 分拍同期特徴量** と、`analyze_audio.py` の 6 ステム純粋発音・`sub_events`・休符判定（`is_musical_rest`）・`vocal_sustain_spans`・同期アクセント（`sync_accent`）・モチーフ反復グループ（`motif_group`, 転調ラスサビの自動モチーフ紐づけ込み）を統合する。
    - `scripts/detect_arrangement.py` が音響物理・音楽理論解析 × 深層特徴のハイブリッド方式で 4 カテゴリ・全 13 種の編曲技法（`arrangement_events` / `arrangement_summary`）を抽出し、優先度・役割（`primary` 局所トランジション主演出 / `modifier` セクション連続修飾）・解決拍（`resolve_beat`）を付与する。
 2. **13 種編曲（アレンジ）技法 → コレオグラフィ演出マッピング**:
    - **① リズム・音数**:
@@ -31,13 +35,13 @@
      - `filter_sweep`（フィルター開閉）: ローパス閉鎖中の低位・狭幅こもり表現から、カットオフ開放と同時に高輝度ワイド展開。
 3. **AIST++ プロダンサー 3D モーション学習済み `DanceFlowDiT`（完全決定論化）＆アンラップ全身グルーヴ抽出**:
    - `scripts/dance_diffusion.py` の `sample_window()` におけるシード未固定ノイズを廃止して **100% 完全決定論化** を達成。同一曲・同一シードで毎回ビット単位の再現性を保証しつつ、体幹左右ステップ（`body_x`）・姿勢高低（`head_dy`）・両手抑揚をアンラップ抽出して全身ダンスへ融合する。
-4. **9 種王道ダンスパターン語彙 × ライン上テンポ同期プロット（Note-on-Rail）＆テンポ帯適応**:
+4. **9 種王道ダンスパターン語彙 × 主役同期ライン上テンポプロット（Note-on-Rail）＆テンポ帯適応**:
    - `MELODY_DUAL_RIBBON`, `RAIL_BEAT_RELAY`, `SYMMETRIC_BLOOM_SWAY`, `GROOVE_SYNC_DOTS`, `CLIMAX_ARC_STREAM`, `BUILDUP_LOW_RAIL`, `YELLOW_RIBBON_SPECIAL`, `GREEN_RIBBON_SPECIAL`, および 2 種アクセントクロス（`LINE_ACCENT_CROSS`, `CLOSE_SWING_ACCENT_CROSS`）を展開。
-   - すべてのライン上テンポ点は `synth_mapping_helper.rails.interpolate_spline` で軌道上ぴったりに配置（軌道ズレ 0 件）。さらに `_smooth_v12_flow_arcs` でレール終端接線（`rail[-2] -> rail[-1]`）基準の連続平滑化・黄色中央保護・117ms 同手距離保護を実施。
+   - すべてのライン上テンポ点は `synth_mapping_helper.rails.interpolate_spline` で軌道上ぴったりに主役発音優先で配置（軌道ズレ 0 件）。さらに `_smooth_v12_flow_arcs` でレール終端接線（`rail[-2] -> rail[-1]`）基準の連続平滑化・黄色中央保護・117ms 同手距離保護を実施。
    - **3 テンポ帯精密適応**: 128 BPM 等の EDM 中速帯（`108 <= bpm < 148`, 16 分大弧非クロス安全分離＆3 連＋息継ぎ設計）、148〜172 BPM 中高速帯（`アイドル` 166 BPM 等の手別楕円カウンタ＆サビ後半リズム設計）、172+ BPM 高速帯（`STONE OCEAN` / `SAKURA` 等）の全帯域で全 4 難易度階段を安定達成。
 5. **構造的モチーフ再現性（Theme & Variation）＆プレイアビリティ自動修正クローズドループ (`scripts/playability_repair.py`)**:
    - 同一 `motif_group` の初回出現セクションのパターン列・向き・重心骨格をブループリント保存し、2 回目以降で再現・左右ミラー（`repeat_mirror`）・転調ラスサビ強化（`climax_evolve`）・落ちサビ静寂化（`drop_whisper`）を自動適用する。
-   - `audit_choreography.inspect_playability()` で検出した構造化違反を原因別自動修正 → 再監査の収束ループで **違反 0 件** まで自動収束させる（重み未配置環境用のルールベースフォールバック: `scripts/generate_chart.py`）。
+   - `audit_choreography.inspect_playability()` で検出した構造化違反を原因別自動修正 → 最終同手極短重複 0 保証 → 再監査の収束ループで **違反 0 件** まで自動収束させる（重み未配置環境用のルールベースフォールバック: `scripts/generate_chart.py`）。
 
 ---
 
@@ -95,10 +99,12 @@
 
 ---
 
-## 5. 難易度別 厳格合格基準（`scripts/audit_choreography.py` v13 同期）
+## 5. 難易度別 厳格合格基準（`scripts/audit_choreography.py` v14 同期）
 
 | 指標 | Normal (`1.0x`) | Hard (`1.0x`) | Expert (`1.25x`) | Master (`1.5x`) |
 | :--- | :---: | :---: | :---: | :---: |
+| **6 ステム主役発音一致率 (`salient_note_prec_pct`, `demucs_6stem` 時)** | **`>= 55.0%`** | **`>= 55.0%`** | **`>= 55.0%`** | **`>= 55.0%`** |
+| **主役ピーク回収率 / ボーカルロングトーンレール化率 (診断指標)** | 計測出力 | 計測出力 | 計測出力 | 計測出力 |
 | **編曲イベント同期率 (`arrangement_sync_pct`)** | **`>= 65.0%`** | **`>= 65.0%`** | **`>= 65.0%`** | **`>= 65.0%`** |
 | **平均 NPS（適正帯）** | `1.70 〜 3.20` | `2.85 〜 4.90` | `4.35 〜 7.20` | **`5.80 〜 14.50`** |
 | **実質ジェスチャー `EPS`** | `>= 1.45` | `>= 2.35` | `>= 3.45` | **`>= 4.65`** |
@@ -128,7 +134,7 @@
 
 ---
 
-## 6. v13 実測検証ベンチマーク（4 ジャンル・4 曲・16 譜面 100% 厳格合格）
+## 6. 実測検証ベンチマーク（4 ジャンル・4 曲・16 譜面 100% 厳格合格 ＋ v14 6 ステム検証）
 
 | 対象曲 | BPM / ジャンル特徴 | 13 技法検出＆編曲同期率 | 厳格監査スコア (N/H/E/M) | 7 項目 OGG 実波形検証 |
 | :--- | :--- | :---: | :---: | :---: |
@@ -138,3 +144,4 @@
 | **アイドル** (`YOASOBI`) | `166 BPM` / カットイン・落ちサビ・ラスサビ `+2st` 転調・高速展開 | `77.8%〜94.4%` (`14〜17/18`) | `96.3 / 95.8 / 97.5 / 95.9` (`passed: true`, `cross: []`) | `passed: true` (`warnings: 0`, `errors: 0`) |
 
 - 4 曲合計で **13/13 全編曲技法の 100% 実曲検出カバレッジ** と、全 16 譜面の `SMH warnings = 0`・`spatial_collisions = 0`・`same_hand_micro_overlap = 0`・`sustained_cross_runs = 0`・`wall_opposite_side_notes = 0` を実測確認済み。
+- v14 検証では `htdemucs_6s` 実分離＋キャッシュ＋`--no-stems` 後方互換、5 パート主役切替テスト（`drums`/`bass`/`vocals`/`guitar`/`lead` 32/32 小節 100% 識別、`salient_note_prec_pct = 100.0%`, `vocal_sustain_rail_pct = 81.2%〜100.0%`）、および既存 4 曲 16 譜面（後方互換監査 100% 合格）を確認済み。

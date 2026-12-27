@@ -646,7 +646,7 @@ def repair_difficulty_playability(
                             final_drop_col.add(id1)
                         else:
                             final_drop_col.add(id2)
-            # レール終端→次ヘッドおよびレール内部セグメントの厳密速度上限チェック (hard_speed_cap * 0.94)
+            # レール終端→次ヘッドおよびレール内部セグメントの厳密速度上限＆同手極短重複ゼロ最終チェック
             for hand in ("right", "left", "single", "both"):
                 seq_idx = [idx for idx, n in enumerate(notes) if n["type"] == hand and idx not in plot_parent_map and idx not in final_drop_col]
                 for i1, i2 in zip(seq_idx, seq_idx[1:]):
@@ -658,11 +658,17 @@ def repair_difficulty_playability(
                     dt = t2 - t1
                     if 1e-4 < dt <= 1.2:
                         d_ab = math.hypot(float(b["x"]) - x1, float(b["y"]) - y1)
+                        if (dt < 0.105 or (dt < 0.155 and d_ab < 1.28)) and ("rail" not in b):
+                            final_drop_col.add(i2)
+                            continue
                         if d_ab / dt > hard_speed_cap * 0.94:
                             lim = hard_speed_cap * dt * 0.84
                             r_ab = lim / max(d_ab, 1e-4)
                             nx, ny = wall_safe_xy(hand, float(b["beat"]), x1 + (float(b["x"]) - x1) * r_ab, y1 + (float(b["y"]) - y1) * r_ab, walls, spb)
-                            if math.hypot(nx - x1, ny - y1) / dt <= hard_speed_cap * 0.96:
+                            nd_ab = math.hypot(nx - x1, ny - y1)
+                            if (dt < 0.155 and nd_ab < 1.28) and ("rail" not in b):
+                                final_drop_col.add(i2)
+                            elif nd_ab / dt <= hard_speed_cap * 0.96:
                                 b["x"], b["y"] = round(nx, 3), round(ny, 3)
                             elif "rail" not in b:
                                 final_drop_col.add(i2)
