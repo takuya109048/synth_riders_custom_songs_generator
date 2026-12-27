@@ -704,6 +704,11 @@ def _measure_music_alignment(
                     or float(se.get("kick", 0.0)) >= 0.36
                     or float(se.get("snare", 0.0)) >= 0.36
                     or float(se.get("melody", 0.0)) >= 0.40
+                    or float(se.get("salience", 0.0)) >= 0.34
+                    or float(se.get("vocal", 0.0)) >= 0.30
+                    or float(se.get("guitar", 0.0)) >= 0.34
+                    or float(se.get("bass", 0.0)) >= 0.36
+                    or bool(se.get("is_unison", False))
                 ):
                     active_sub_beats.add(round((b_int + float(se["sub"])) * 4.0) / 4.0)
         else:
@@ -881,6 +886,98 @@ def _measure_arrangement_sync(
     }
 
 
+def _measure_saliency_alignment(
+    notes: list[dict[str, Any]],
+    analysis: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """v14 6ステム主役度(Saliency)イベントおよびボーカル・ロングトーンに対する譜面の同期精度を計測する。"""
+    if not analysis or not notes or not analysis.get("salient_events"):
+        return {
+            "mode": None,
+            "salient_note_prec_pct": None,
+            "salient_peak_recall_pct": None,
+            "vocal_sustain_rail_pct": None,
+            "stem_hit_share_pct": {},
+        }
+
+    sal_evs = list(analysis.get("salient_events") or [])
+    voc_spans = list(analysis.get("vocal_sustain_spans") or [])
+    mode = str((analysis.get("stem_analysis") or {}).get("mode", "hpss_fallback"))
+
+    # 主役発音イベントの拍 -> 最強イベントマップ
+    ev_by_q: dict[int, dict[str, Any]] = {}
+    for ev in sal_evs:
+        q = int(round(float(ev.get("beat", 0.0)) * 4.0))
+        prev = ev_by_q.get(q)
+        if prev is None or float(ev.get("salience", 0.0)) > float(prev.get("salience", 0.0)):
+            ev_by_q[q] = ev
+
+    # 譜面のユニーク拍とレール区間
+    uniq_beats = sorted(set(round(float(n["beat"]) * 4.0) / 4.0 for n in notes))
+    rail_spans: list[tuple[float, float]] = []
+    for n in notes:
+        if n.get("rail"):
+            rail_spans.append((float(n["beat"]), float(n["rail"][-1][2])))
+
+    def _in_vocal_span(b_f: float) -> bool:
+        return any(float(sp["start_beat"]) - 0.25 <= b_f <= float(sp["end_beat"]) + 0.25 for sp in voc_spans)
+
+    sal_hits = 0
+    stem_counts: Counter[str] = Counter()
+    for b in uniq_beats:
+        q = int(round(b * 4.0))
+        matched_ev = ev_by_q.get(q)
+        if matched_ev is None:
+            # ±0.25拍（16分1スロット）以内の近接強イベントを許容確認（スナップ誤差耐性）
+            for dq in (-1, 1):
+                cand = ev_by_q.get(q + dq)
+                if cand is not None and (float(cand.get("salience", 0.0)) >= 0.42 or cand.get("is_unison")):
+                    matched_ev = cand
+                    break
+        if matched_ev is not None and (float(matched_ev.get("salience", 0.0)) >= 0.24 or matched_ev.get("is_unison")):
+            sal_hits += 1
+            stem_counts[str(matched_ev.get("stem", "drums"))] += 1
+        elif _in_vocal_span(b):
+            sal_hits += 1
+            stem_counts["vocals"] += 1
+
+    # 曲中の強い主役アクセント（上位ピーク＋ユニゾン）に対する譜面の回収率（Recall）
+    peak_evs = [
+        ev for ev in sal_evs
+        if float(ev.get("salience", 0.0)) >= 0.56 or bool(ev.get("is_unison", False))
+    ]
+    max_note_b = max(uniq_beats) if uniq_beats else 0.0
+    peak_evs = [ev for ev in peak_evs if 0.5 <= float(ev.get("beat", 0.0)) <= max_note_b + 0.25]
+    peak_recalled = 0
+    uniq_arr = np.array(uniq_beats, dtype=float)
+    for ev in peak_evs:
+        eb = float(ev["beat"])
+        hit_dot = bool(len(uniq_arr) > 0 and float(np.min(np.abs(uniq_arr - eb))) <= 0.26)
+        hit_rail = any(r0 - 0.15 <= eb <= r1 + 0.15 for r0, r1 in rail_spans)
+        if hit_dot or hit_rail:
+            peak_recalled += 1
+
+    # ボーカル・ロングトーン（>=1.0拍）のうち、レール（ライン）で重なって表現されている割合
+    valid_vspans = [
+        sp for sp in voc_spans
+        if float(sp.get("duration_beats", 0.0)) >= 1.0 and float(sp.get("start_beat", 0.0)) <= max_note_b - 0.5
+    ]
+    vspan_railed = 0
+    for sp in valid_vspans:
+        s0, s1 = float(sp["start_beat"]), float(sp["end_beat"])
+        if any(min(r1, s1) - max(r0, s0) >= 0.50 for r0, r1 in rail_spans):
+            vspan_railed += 1
+
+    tot_stem_hits = max(1, sum(stem_counts.values()))
+    return {
+        "mode": mode,
+        "salient_note_prec_pct": round(100.0 * sal_hits / max(1, len(uniq_beats)), 1),
+        "salient_peak_recall_pct": round(100.0 * peak_recalled / max(1, len(peak_evs)), 1) if peak_evs else None,
+        "vocal_sustain_rail_pct": round(100.0 * vspan_railed / max(1, len(valid_vspans)), 1) if valid_vspans else None,
+        "stem_hit_share_pct": {k: round(100.0 * v / tot_stem_hits, 1) for k, v in stem_counts.most_common()},
+    }
+
+
 def audit_difficulty(
     diff_name: str,
     diff_data: dict[str, Any],
@@ -901,11 +998,12 @@ def audit_difficulty(
     dur_sec = max(1.0, (max_b - min_b) * spb)
     dur_min = dur_sec / 60.0
 
-    # 0. v12/v13 実機プレイアビリティ＆Note-on-Rail 公式分類・モチーフ・編曲同期検査
+    # 0. v12/v13/v14 実機プレイアビリティ＆Note-on-Rail 公式分類・モチーフ・編曲同期・主役度同期検査
     playability = inspect_playability({"notes": notes, "walls": walls}, bpm, analysis=analysis, diff_name=diff_name)
     plot_parent: dict[int, int] = playability["plot_parent"]
     motif_stats = _measure_section_motif_consistency(notes, analysis)
     arrangement_sync = _measure_arrangement_sync(notes, walls, analysis)
+    saliency_sync = _measure_saliency_alignment(notes, analysis)
 
     # 1. SMH 公式警告検査
     dc = _to_smh_datacontainer(diff_data, bpm)
@@ -1564,6 +1662,14 @@ def audit_difficulty(
         failures.append(
             f"編曲イベント同期率不足(v13): {arrangement_sync['sync_pct']:.1f}% < 65.0% ({arrangement_sync['hits']}/{arrangement_sync['checked']})"
         )
+    if (
+        saliency_sync["mode"] == "demucs_6stem"
+        and saliency_sync["salient_note_prec_pct"] is not None
+        and saliency_sync["salient_note_prec_pct"] < 55.0
+    ):
+        failures.append(
+            f"6ステム主役発音同期率不足(v14): {saliency_sync['salient_note_prec_pct']:.1f}% < 55.0%"
+        )
 
     # 総合スコア (100点満点)
     e_val = max(0.0, float(music["energy_corr"] or 0.0))
@@ -1690,6 +1796,11 @@ def audit_difficulty(
             "energy_corr": music["energy_corr"],
             "honest_onset_prec_pct": music["honest_onset_prec_pct"],
             "raw_onset_prec_pct": music["raw_onset_prec_pct"],
+            "saliency_mode": saliency_sync["mode"],
+            "salient_note_prec_pct": saliency_sync["salient_note_prec_pct"],
+            "salient_peak_recall_pct": saliency_sync["salient_peak_recall_pct"],
+            "vocal_sustain_rail_pct": saliency_sync["vocal_sustain_rail_pct"],
+            "stem_hit_share_pct": saliency_sync["stem_hit_share_pct"],
         },
         "failures": failures,
     }

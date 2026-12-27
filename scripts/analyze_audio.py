@@ -196,8 +196,12 @@ def analyze_audio(
     *,
     bpm_override: float | None = None,
     tempo_mode: str = "auto",
+    use_stems: bool = True,
+    stem_model: str = "htdemucs_6s",
+    stem_device: str = "auto",
+    use_stem_cache: bool = True,
 ) -> dict[str, Any]:
-    """BPM・オフセットに加え、HPSS分離(メロディ/ドラム)・メロディ高低・サステイン・拍単位表現を抽出する。"""
+    """BPM・オフセットに加え、6ステム音源分離(htdemucs_6s)・パート別主役度(Saliency)・HPSS・拍単位表現を抽出する。"""
     if not audio_path.is_file():
         raise FileNotFoundError(f"音源ファイルが見つかりません: {audio_path}")
 
@@ -388,6 +392,45 @@ def analyze_audio(
         return float(np.mean(arr[wm])) if np.any(wm) else 0.0
 
     total_beats = max(0, int((last_sound_sec - offset_sec) / spb) + 1)
+
+    # 2b. v14: 6ステム音源分離（htdemucs_6s + 上モノ統合）× パート別発音・持続・音程・主役度(Saliency)解析
+    script_dir = Path(__file__).resolve().parent
+    if str(script_dir) not in sys.path:
+        sys.path.insert(0, str(script_dir))
+    import stem_saliency as stem_mod
+
+    stem_sal_res: dict[str, Any] | None = None
+    stem_sep_info: dict[str, Any] = {"available": False, "model": stem_model, "cached": False, "device": "none", "error": None}
+    if use_stems and stem_model and stem_model.lower() != "none":
+        stem_sep_info = stem_mod.separate_audio_stems(
+            audio_path,
+            model_name=stem_model,
+            device=stem_device,
+            target_sr=int(sample_rate),
+            use_cache=use_stem_cache,
+        )
+        if stem_sep_info.get("available"):
+            stem_sal_res = stem_mod.analyze_stems_saliency(
+                stem_sep_info["stems"],
+                y_mix=y,
+                sr=int(sample_rate),
+                hop_length=hop_length,
+                frame_times=frame_times,
+                bpm=bpm,
+                offset_sec=offset_sec,
+                total_beats=total_beats,
+                model_name=stem_model,
+            )
+            stem_sal_res["stem_analysis"]["device"] = stem_sep_info.get("device", "cpu")
+            stem_sal_res["stem_analysis"]["cached"] = bool(stem_sep_info.get("cached", False))
+            stem_sal_res["stem_analysis"]["raw_sources"] = list(stem_sep_info.get("sources") or [])
+        else:
+            err_msg = stem_sep_info.get("error") or "unknown"
+            print(f"[warn] 6ステム音源分離をスキップし HPSS フォールバックで継続します: {err_msg}", file=sys.stderr)
+
+    s_slots = stem_sal_res["slot_arrays"] if stem_sal_res is not None else None
+    s_frames = stem_sal_res["frame_arrays"] if stem_sal_res is not None else None
+
     beat_features: list[dict[str, Any]] = []
     for b in range(total_beats):
         bt0 = offset_sec + b * spb
@@ -404,26 +447,86 @@ def analyze_audio(
         k_val = float(np.max(kick_n[m]))
         s_val = float(np.max(snare_n[m]))
         mh_val = float(np.mean(melody_height[m]))
-        # サステイン指標：ハーモニック成分が強く安定しており、かつ打撃の鋭い変化が少ない＝伸びるメロディ（レール好適）
+        g_val = 0.0
+        l_val = 0.0
+        voc_vad_val = 0.0
+
+        # 6ステム分離が利用可能な場合は純粋ステムからボーカル/ベース/ギター/リード/ドラムを高精度精錬
+        if s_frames is not None:
+            v_stem = float(np.mean(s_frames["voc_lvl"][m]))
+            b_stem = float(np.mean(s_frames["bas_lvl"][m]))
+            k_stem = float(np.max(s_frames["kick_rms"][m]))
+            s_stem = float(np.max(s_frames["snare_rms"][m]))
+            d_stem = float(np.mean(s_frames["drm_lvl"][m]))
+            g_val = float(np.mean(s_frames["gtr_lvl"][m]))
+            l_val = float(np.mean(s_frames["lead_lvl"][m]))
+            voc_vad_val = float(np.mean(s_frames["voc_vad"][m]))
+            v_val = float(np.clip(0.84 * v_stem + 0.16 * v_val, 0.0, 1.0))
+            b_val = float(np.clip(0.84 * b_stem + 0.16 * b_val, 0.0, 1.0))
+            k_val = float(np.clip(0.85 * k_stem + 0.15 * k_val, 0.0, 1.0))
+            s_val = float(np.clip(0.85 * s_stem + 0.15 * s_val, 0.0, 1.0))
+            p_val = float(np.clip(0.75 * d_stem + 0.25 * p_val, 0.0, 1.0))
+            if voc_vad_val >= 0.18:
+                mh_val = float(np.mean(s_frames["voc_pitch"][m]))
+            elif max(g_val, l_val) >= 0.20:
+                mh_val = float(0.70 * np.mean(s_frames["lead_pitch"][m]) + 0.30 * mh_val)
+
+        # サステイン指標：ハーモニック成分または純粋ボーカル・上モノが安定持続する拍（レール好適）
         h_std = float(np.std(harm_n[m]))
         sustain = float(np.clip(h_val * (1.0 - min(1.0, h_std * 2.5)) * (1.0 - 0.35 * p_val), 0.0, 1.0))
+        if s_frames is not None:
+            v_std = float(np.std(s_frames["voc_vad"][m]))
+            voc_sus_frame = float(np.clip(voc_vad_val * (1.0 - min(1.0, v_std * 2.2)), 0.0, 1.0))
+            sustain = float(np.clip(max(sustain, 0.92 * voc_sus_frame, 0.65 * max(g_val, l_val)), 0.0, 1.0))
 
-        # この拍の 16分 4スロット (0.0, 0.25, 0.5, 0.75) の実ドラム(kick/snare/hat)＋メロディ発音＆音程
+        # この拍の 16分 4スロット (0.0, 0.25, 0.5, 0.75) の実ドラム(kick/snare/hat)＋パート別発音＆主役度
         sub_events: list[dict[str, Any]] = []
         subs: list[dict[str, float]] = []
         perc_hits_in_beat = 0
         perc_flux_sum = 0.0
-        for sub in (0.0, 0.25, 0.5, 0.75):
+        beat_dom_votes: dict[str, float] = {}
+        beat_max_sal = 0.0
+        for s_k, sub in enumerate((0.0, 0.25, 0.5, 0.75)):
             ts = bt0 + sub * spb
             kf = _sample_window_max(kick_flux, ts)
             sf = _sample_window_max(snare_flux, ts)
             hf = _sample_window_max(hat_flux, ts)
             mf_v = _sample_window_max(melody_flux, ts)
             mh_s = _sample_window_mean(melody_height, ts)
+
+            voc_a = 0.0
+            drm_a = max(kf, sf)
+            bas_a = 0.0
+            gtr_a = 0.0
+            lead_a = 0.0
+            dom_st = "drums"
+            sal_v = 0.0
+            sus_b = 0.0
+            is_uni = False
+
+            si = b * 4 + s_k
+            if s_slots is not None and si < len(s_slots["salience"]):
+                kf = float(np.clip(0.85 * float(s_slots["kick"][si]) + 0.15 * kf, 0.0, 1.0))
+                sf = float(np.clip(0.85 * float(s_slots["snare"][si]) + 0.15 * sf, 0.0, 1.0))
+                hf = float(np.clip(0.85 * float(s_slots["hat"][si]) + 0.15 * hf, 0.0, 1.0))
+                voc_a = float(s_slots["atk"]["vocals"][si])
+                drm_a = float(s_slots["atk"]["drums"][si])
+                bas_a = float(s_slots["atk"]["bass"][si])
+                gtr_a = float(s_slots["atk"]["guitar"][si])
+                lead_a = float(s_slots["atk"]["lead"][si])
+                dom_st = str(s_slots["dominant_stem"][si])
+                sal_v = float(s_slots["salience"][si])
+                sus_b = float(s_slots["sustain_beats"][si])
+                is_uni = bool(s_slots["is_unison"][si])
+                # 純粋ステムのメロディ発音＝ボーカル優先＋ギター/リード統合
+                mf_v = float(np.clip(max(voc_a, 0.88 * gtr_a, 0.85 * lead_a, 0.30 * mf_v), 0.0, 1.0))
+                if float(s_slots["voc_vad"][si]) >= 0.16 or dom_st in ("vocals", "guitar", "lead", "bass", "unison"):
+                    mh_s = float(s_slots["pitch"][si])
+
             key = round((b + sub) * 4.0) / 4.0
             global_on = subbeat_onset_map.get(key, 0.0)
-            # 総合発音強度：全体オンセットと局所帯域フラックスの最大値を組み合わせ、サビ爆音下でも実音を逃さない
-            combined_str = max(global_on, kf * 0.92, sf * 0.92, mf_v * 0.85)
+            # 総合発音強度：全体オンセット・純粋ドラム・純粋ボーカル/ギター/ベース・主役顕著性を統合
+            combined_str = max(global_on, kf * 0.92, sf * 0.92, mf_v * 0.88, bas_a * 0.82, sal_v * 0.90)
             # 静音時の微小ノイズはエネルギーで減衰
             if e_val < 0.14:
                 combined_str *= e_val / 0.14
@@ -431,17 +534,34 @@ def analyze_audio(
             if perc_peak >= 0.26:
                 perc_hits_in_beat += 1
             perc_flux_sum += perc_peak
-            sub_events.append(
-                {
-                    "sub": sub,
-                    "kick": round(kf, 3),
-                    "snare": round(sf, 3),
-                    "hat": round(hf, 3),
-                    "melody": round(mf_v, 3),
-                    "pitch": round(mh_s, 3),
-                    "str": round(combined_str, 3),
-                }
-            )
+
+            se_obj: dict[str, Any] = {
+                "sub": sub,
+                "kick": round(kf, 3),
+                "snare": round(sf, 3),
+                "hat": round(hf, 3),
+                "melody": round(mf_v, 3),
+                "pitch": round(mh_s, 3),
+                "str": round(combined_str, 3),
+            }
+            if s_slots is not None:
+                se_obj.update(
+                    {
+                        "vocal": round(voc_a, 3),
+                        "drums": round(drm_a, 3),
+                        "bass": round(bas_a, 3),
+                        "guitar": round(gtr_a, 3),
+                        "lead": round(lead_a, 3),
+                        "dominant_stem": dom_st,
+                        "salience": round(sal_v, 3),
+                        "sustain_beats": round(sus_b, 3),
+                        "is_unison": is_uni,
+                    }
+                )
+                beat_dom_votes[dom_st] = beat_dom_votes.get(dom_st, 0.0) + max(0.05, sal_v)
+                beat_max_sal = max(beat_max_sal, sal_v)
+
+            sub_events.append(se_obj)
             if combined_str >= 0.20:
                 subs.append({"sub": sub, "str": round(combined_str, 3)})
 
@@ -451,32 +571,37 @@ def analyze_audio(
             fill_score *= 0.3
         drum_active = float(np.clip(0.55 * p_val + 0.45 * max(max(se["kick"] for se in sub_events), max(se["snare"] for se in sub_events)), 0.0, 1.0))
 
-        beat_features.append(
-            {
-                "beat": b,
-                "t": round(bt0, 3),
-                "energy": round(e_val, 3),
-                "harmonic": round(h_val, 3),
-                "percussive": round(p_val, 3),
-                "bass": round(b_val, 3),
-                "vocal": round(v_val, 3),
-                "brightness": round(br_val, 3),
-                "drum_active": round(drum_active, 3),
-                "kick": round(k_val, 3),
-                "snare": round(s_val, 3),
-                "kick_peak": round(max(se["kick"] for se in sub_events), 3),
-                "snare_peak": round(max(se["snare"] for se in sub_events), 3),
-                "melody_h": round(mh_val, 3),
-                "sustain": round(sustain, 3),
-                "fill_score": round(fill_score, 3),
-                "is_quiet": e_val < 0.22,
-                "is_break": False,
-                "tension": 0.0,
-                "release": 0.0,
-                "onsets": subs,
-                "sub_events": sub_events,
-            }
-        )
+        bf_entry: dict[str, Any] = {
+            "beat": b,
+            "t": round(bt0, 3),
+            "energy": round(e_val, 3),
+            "harmonic": round(h_val, 3),
+            "percussive": round(p_val, 3),
+            "bass": round(b_val, 3),
+            "vocal": round(v_val, 3),
+            "brightness": round(br_val, 3),
+            "drum_active": round(drum_active, 3),
+            "kick": round(k_val, 3),
+            "snare": round(s_val, 3),
+            "kick_peak": round(max(se["kick"] for se in sub_events), 3),
+            "snare_peak": round(max(se["snare"] for se in sub_events), 3),
+            "melody_h": round(mh_val, 3),
+            "sustain": round(sustain, 3),
+            "fill_score": round(fill_score, 3),
+            "is_quiet": e_val < 0.22,
+            "is_break": False,
+            "tension": 0.0,
+            "release": 0.0,
+            "onsets": subs,
+            "sub_events": sub_events,
+        }
+        if s_slots is not None:
+            bf_entry["guitar"] = round(g_val, 3)
+            bf_entry["lead"] = round(l_val, 3)
+            bf_entry["vocal_vad"] = round(voc_vad_val, 3)
+            bf_entry["dominant_stem"] = max(beat_dom_votes.items(), key=lambda kv: kv[1])[0] if beat_dom_votes else "drums"
+            bf_entry["salience"] = round(beat_max_sal, 3)
+        beat_features.append(bf_entry)
 
     # 3. 小節単位の自己類似行列(SSM)・チェッカーボードノベルティによる実楽曲構造セグメンテーション
     n_bars = max(1, total_beats // 4)
@@ -847,7 +972,9 @@ def analyze_audio(
     sus_run = 0
     for bf in reversed(beat_features):
         is_melodic_sus = (not bf["is_musical_rest"]) and (
-            bf["sustain"] >= 0.34 or (bf["vocal"] >= 0.36 and bf["harmonic"] >= 0.36)
+            bf["sustain"] >= 0.34
+            or float(bf.get("vocal_vad", 0.0)) >= 0.24
+            or (bf["vocal"] >= 0.36 and bf["harmonic"] >= 0.36)
         )
         sus_run = (sus_run + 1) if is_melodic_sus else 0
         bf["melody_sustain_run"] = sus_run
@@ -974,6 +1101,35 @@ def analyze_audio(
             tgt_sec["motif_variation"] = "key_change_evolve"
             tgt_sec["key_change_semitones"] = int(ev_kc.get("meta", {}).get("semitones", 1))
 
+    # 7. v14: ステム別主役度サマリー・フレーズ主役・主役発音イベント列を確定（未分離時は HPSS フォールバックで同一スキーマ生成）
+    if stem_sal_res is not None:
+        stem_analysis = stem_sal_res["stem_analysis"]
+        phrase_focus = stem_sal_res["phrase_focus"]
+        salient_events = stem_sal_res["salient_events"]
+        vocal_sustain_spans = stem_sal_res["vocal_sustain_spans"]
+    else:
+        fb_sal = stem_mod.build_saliency_from_beat_features(beat_features, sections)
+        stem_analysis = fb_sal["stem_analysis"]
+        phrase_focus = fb_sal["phrase_focus"]
+        salient_events = fb_sal["salient_events"]
+        vocal_sustain_spans = fb_sal["vocal_sustain_spans"]
+
+    # 各セクションに代表主役パート・ボーカル比率を付与
+    for rs in sections:
+        sb0_i = int(rs["beat_start"])
+        sb1_i = int(rs["beat_end"])
+        pfs_in = [pf for pf in phrase_focus if int(pf["beat_start"]) < sb1_i and int(pf["beat_end"]) > sb0_i]
+        if pfs_in:
+            stem_w_sum: dict[str, float] = {}
+            for pf in pfs_in:
+                for p_k, w_v in (pf.get("weights") or {}).items():
+                    stem_w_sum[p_k] = stem_w_sum.get(p_k, 0.0) + float(w_v)
+            rs["primary_stem"] = max(stem_w_sum.items(), key=lambda kv: kv[1])[0] if stem_w_sum else "vocals"
+            rs["vocal_ratio"] = round(float(np.mean([float(pf.get("vocal_ratio", 0.0)) for pf in pfs_in])), 3)
+        else:
+            rs["primary_stem"] = "vocals" if float(rs.get("vocal", 0.0)) >= 0.35 else "drums"
+            rs["vocal_ratio"] = round(float(rs.get("vocal", 0.0)), 3)
+
     result: dict[str, Any] = {
         "source_file": str(audio_path.name),
         "duration_sec": round(duration, 3),
@@ -986,6 +1142,7 @@ def analyze_audio(
         "bpm_method": grid_est["method"],
         "rhythm_profile": rhythm_profile,
         "mood_profile": mood_profile,
+        "stem_analysis": stem_analysis,
         "arrangement_summary": arrangement_summary,
         "arrangement_events": arrangement_events,
         "beat_count": int(len(beat_times)),
@@ -996,6 +1153,9 @@ def analyze_audio(
             for ot, os_ in zip(onset_times, onset_strengths)
         ],
         "sections": sections,
+        "phrase_focus": phrase_focus,
+        "vocal_sustain_spans": vocal_sustain_spans,
+        "salient_events": salient_events,
         "beat_features": beat_features,
         "energy_curve": energy_curve,
     }
@@ -1008,17 +1168,35 @@ def analyze_audio(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="音源をHPSS解析してAI譜面生成用JSONを出力")
+    parser = argparse.ArgumentParser(description="音源を6ステム分離・主役度(Saliency)・HPSS解析してAI譜面生成用JSONを出力")
     parser.add_argument("audio", type=Path, help="入力音源ファイル（MP3等）")
     parser.add_argument("-o", "--output", type=Path, default=None, help="出力JSONパス")
     parser.add_argument("--bpm", type=float, default=None, help="BPMを手動指定（省略時は自動推定）")
     tempo_grp = parser.add_mutually_exclusive_group()
     tempo_grp.add_argument("--double-time", action="store_true", help="検出BPMを倍テン解釈で強制固定")
     tempo_grp.add_argument("--half-time", action="store_true", help="検出BPMを半減解釈で強制固定")
+    parser.add_argument(
+        "--stem-model",
+        default="htdemucs_6s",
+        choices=["htdemucs_6s", "htdemucs", "htdemucs_ft", "none"],
+        help="音源分離モデル（デフォルト: htdemucs_6s の6ステム分離＋上モノ統合）",
+    )
+    parser.add_argument("--no-stems", action="store_true", help="音源分離を無効化して高速 HPSS フォールバックで解析")
+    parser.add_argument("--stem-device", default="auto", help="音源分離の実行デバイス（auto/cuda/cpu）")
+    parser.add_argument("--no-stem-cache", action="store_true", help="分離済みステムキャッシュを使わず毎回再分離")
     args = parser.parse_args()
 
     tempo_mode = "double" if args.double_time else ("half" if args.half_time else "auto")
-    result = analyze_audio(args.audio, args.output, bpm_override=args.bpm, tempo_mode=tempo_mode)
+    result = analyze_audio(
+        args.audio,
+        args.output,
+        bpm_override=args.bpm,
+        tempo_mode=tempo_mode,
+        use_stems=not args.no_stems,
+        stem_model=args.stem_model,
+        stem_device=args.stem_device,
+        use_stem_cache=not args.no_stem_cache,
+    )
     summary = {
         "source_file": result["source_file"],
         "duration_sec": result["duration_sec"],
@@ -1030,10 +1208,14 @@ def main() -> int:
         "last_sound_sec": result["last_sound_sec"],
         "grid_hit_pct": result["grid_hit_pct"],
         "mood_profile": result["mood_profile"],
+        "stem_analysis": result.get("stem_analysis", {}),
         "arrangement_summary": result.get("arrangement_summary", {}),
         "beat_features_count": len(result["beat_features"]),
         "section_count": len(result["sections"]),
-        "section_roles": [(s["bar_start"], s["bars"], s["role"], s["energy"], s["starts_with_drop"], s["ends_with_buildup"]) for s in result["sections"]],
+        "section_roles": [
+            (s["bar_start"], s["bars"], s["role"], s.get("primary_stem", "?"), s["energy"], s["starts_with_drop"], s["ends_with_buildup"])
+            for s in result["sections"]
+        ],
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

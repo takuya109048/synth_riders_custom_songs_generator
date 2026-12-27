@@ -15,6 +15,7 @@ sources/*.flac
 sources/*.ogg
 sources/*.opus
 sources/*.meta.json
+sources/.stems_cache/
 covers/*
 *.synth
 *.zip

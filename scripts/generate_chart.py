@@ -537,7 +537,12 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
 
     def event_score_at(b_float: float) -> float:
         se = event_at(b_float)
-        return max(se["str"], se["kick"], se["snare"], se["melody"])
+        base = max(float(se["str"]), float(se["kick"]), float(se["snare"]), float(se["melody"]))
+        sal = float(se.get("salience", 0.0))
+        voc = float(se.get("vocal", 0.0))
+        uni = 0.18 if se.get("is_unison") else 0.0
+        voc_b = 0.14 if (se.get("dominant_stem") == "vocals" and voc >= 0.24) else 0.0
+        return float(min(1.25, max(base, sal * 1.05, voc * 1.05) + uni + voc_b))
 
     def unit_sub_events(b_unit_start: int) -> list[dict[str, float]]:
         if is_high_bpm:
@@ -575,10 +580,13 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
         bf0 = bf_map.get(b_unit_start)
         if not bf0:
             return 0.0
+        s0 = max(float(bf0["sustain"]), float(bf0.get("vocal_vad", 0.0)) * 0.90)
         if is_high_bpm:
             bf1 = bf_map.get(b_unit_start + 1)
-            return max(float(bf0["sustain"]), float(bf1["sustain"])) if bf1 else float(bf0["sustain"])
-        return float(bf0["sustain"])
+            if bf1:
+                s1 = max(float(bf1["sustain"]), float(bf1.get("vocal_vad", 0.0)) * 0.90)
+                return max(s0, s1)
+        return s0
 
     def active_unit_slots(
         b_unit_start: int,
@@ -596,7 +604,13 @@ def generate_difficulty_from_analysis(analysis: dict[str, Any], diff: str) -> di
         picked: list[dict[str, float]] = []
         for se in evs:
             u = se["u"]
-            val = max(se["str"], se["kick"], se["snare"], se["melody"] * 0.95)
+            sal = float(se.get("salience", 0.0))
+            voc = float(se.get("vocal", 0.0))
+            val = max(float(se["str"]), float(se["kick"]), float(se["snare"]), float(se["melody"]) * 0.95, sal, voc)
+            if se.get("dominant_stem") == "vocals" and voc >= 0.24:
+                val += 0.12
+            if se.get("is_unison"):
+                val += 0.16
             if u in (0.0, 0.5):
                 if val >= m_thr:
                     picked.append({**se, "_val": val})
