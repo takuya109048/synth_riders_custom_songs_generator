@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -184,23 +185,31 @@ def build_synth(
         crel = Path(chart["cover_path"])
         cover_path = crel if crel.is_absolute() else (REPO_ROOT / crel)
 
-    # 冒頭・末尾の無音カット計算
-    # Offset の二重適用リスクを完全に排除するため、音源自体をカットして beatmap.meta.bin の Offset は 0 に統一する。
+    # 冒頭・末尾の無音カット計算 (v20: 整数拍リードイン化により Track キーの小数点化を完全根絶！)
+    # Offset の二重適用リスクを完全に排除するため、音源側を精密にトリム/パディングして beatmap.meta.bin の Offset は 0 に統一する。
+    spb = 60.0 / bpm
+    lead_in_beats = 0
     effective_offset_ms = offset_ms
     trim_start_sec = 0.0
+    pad_before_sec = 0.0
     trim_end_sec: float | None = None
     if trim_silence and offset_ms > 0:
-        target_lead = max(0.0, float(lead_in_sec))
+        lead_in_beats = max(4, int(math.ceil(max(0.0, float(lead_in_sec)) / spb)))
+        target_lead = lead_in_beats * spb
         raw_offset_sec = offset_ms / 1000.0
-        if raw_offset_sec > target_lead:
+        if raw_offset_sec >= target_lead:
             trim_start_sec = raw_offset_sec - target_lead
-            effective_offset_ms = int(round(target_lead * 1000))
+        else:
+            pad_before_sec = target_lead - raw_offset_sec
+        effective_offset_ms = 0
         last_sound_sec = detect_audio_end_sec(audio_path)
         if last_sound_sec is not None:
             trim_end_sec = last_sound_sec + max(0.5, float(tail_pad_sec))
 
     ogg_bytes = convert_to_ogg_bytes(audio_path, trim_start_sec=trim_start_sec, trim_end_sec=trim_end_sec)
     audio_data = synth_format.AudioData.from_raw(ogg_bytes, allow_conversion=False)
+    if pad_before_sec > 0.001:
+        audio_data = audio_data.with_silence(before_start_s=pad_before_sec)
 
     difficulties: dict[str, synth_format.DataContainer] = {}
     for diff_name, diff_spec in chart.get("difficulties", {}).items():
@@ -235,8 +244,11 @@ def build_synth(
         errors={},
         offset_ms=0,
     )
-    # ノート・壁・ブックマークの実時間位置だけをリードイン分シフトし、meta の Offset は 0 のまま保持する
-    if effective_offset_ms != 0:
+    # ノート・壁・ブックマークの実時間位置だけを整数拍リードイン分シフトし、meta の Offset は 0 のまま保持する
+    if lead_in_beats > 0:
+        synth_file.offset_everything(delta_b=float(lead_in_beats))
+        synth_file.offset_ms = 0
+    elif effective_offset_ms != 0:
         synth_file.offset_everything(delta_s=effective_offset_ms / 1000.0)
         synth_file.offset_ms = 0
 
