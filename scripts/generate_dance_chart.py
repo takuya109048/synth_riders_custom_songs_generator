@@ -15,6 +15,7 @@ v17 の核心:
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 import hashlib
 import json
 import math
@@ -33,6 +34,7 @@ from dance_diffusion import DanceFlowDiT, MusicGenreStyleNet
 from inferno_audio import InfernoSaberExtractor
 from playability_repair import (
     WALL_COMFORT,
+    _snap_all_rail_plots,
     repair_difficulty_playability,
     sanitize_smh_xy,
     wall_safe_xy,
@@ -142,6 +144,27 @@ DIFF_PROFILES: dict[str, dict[str, Any]] = {
 # =============================================================================
 # 1. InfernoSaber + AIST++ DanceFlowDiT 全身グルーヴ抽出
 # =============================================================================
+
+
+def _select_rail_accents(
+    start: float, end: float, spb: float, level: int, hot: bool,
+    attacks: np.ndarray, rests: np.ndarray, salience: np.ndarray, unison: np.ndarray,
+) -> list[float]:
+    """レール上の実発音を重み付き区間選択。近い二音はアクセントの強い方を残す。"""
+    gap = {1: 0.45, 2: 0.23 if hot else 0.32, 3: 0.22, 4: 0.115}[level]
+    ticks = []
+    best = [(0.0, [])]
+    for k in range(max(0, math.ceil(4 * (start + gap / spb))), min(len(attacks), math.floor(4 * (end - 0.22)) + 1)):
+        if not attacks[k] or rests[k] or (level <= 2 and k % 2):
+            continue
+        weight = float(salience[k]) + 0.22 * bool(unison[k]) + (0.14 if k % 4 == 0 else 0)
+        if weight < {1: 0.72, 2: 0.48, 3: 0.37 if hot else 0.54, 4: 0.30 if hot else 0.45}[level]:
+            continue
+        prev = bisect_right(ticks, k - 4 * gap / spb)
+        score, path = best[prev]
+        best.append(max(best[-1], (score + weight, path + [k / 4]), key=lambda item: item[0]))
+        ticks.append(k)
+    return best[-1][1]
 
 
 def generate_pro_dance_trajectory(
@@ -1557,6 +1580,13 @@ def _decode_difficulty_v12(
 
         # ★ v14 核心：ライン軌道上（smh_rails.interpolate_spline）へ主役実発音（ボーカル語頭/食い/キメ）優先でテンポ同期オーブをプロット！
         pts_arr = np.array([[x0, y0, b0]] + rail_segs, dtype=float)
+        if wide_beats and not ending_lock:
+            accents = _select_rail_accents(b0, pb, spb, lvl, is_hot, sub_real_atk, is_rest, sub_salience, sub_unison)
+            for x, y, b in smh_rails.interpolate_spline(pts_arr, accents):
+                notes.append({"type": hand, "beat": float(b), "x": round(float(x), 3),
+                              "y": round(float(y), 3), "_is_rail_plot": True})
+            saliency_stats["salient_rail_plots"] += len(accents)
+            return True, pb
         step_p = float(plot_step_beats)
         snap_unit = 1.0 if step_p >= 1.0 else 0.5
         first_p = math.ceil((b0 + max(0.50, step_p * 0.55)) / snap_unit) * snap_unit
@@ -1694,11 +1724,21 @@ def _decode_difficulty_v12(
     vocal_special_slot_map: dict[int, str] = {}  # slot_i -> "single" | "both"
     vocal_last_cross_t = [-99.0]
 
+    # 速い歌割りは音節を間引いた後もフレーズが残るように、中低速曲は拍間を活かすように設計する。
+    syllables_per_sec = len(vocal_notes_all) / max(1.0, end_beat * spb)
+    musical_grid = vocal_summary_meta.get("mode") == "vocal_musical_grid_v20"
+    rapid_lyrics = musical_grid and syllables_per_sec >= 3.0
+    wide_beats = has_v17_vocals and musical_grid and bpm < 148
+
     if has_v17_vocals:
         # 曲全体のボーカルフレーズから緑(single)/黄(both)スペシャルフレーズをバランス良く事前割当
         # （タイミングは 100% 実ボーカル音節そのもの！壁干渉を避けロングトーンを含むフレーズを優先）
         target_g_ph = {1: 4, 2: 5, 3: 6, 4: 7}[lvl]
         target_y_ph = {1: 4, 2: 5, 3: 6, 4: 7}[lvl]
+        if rapid_lyrics or wide_beats:
+            extra = 3 if rapid_lyrics else 2
+            target_g_ph += extra
+            target_y_ph += extra
         # vocal_notes をフレーズ単位（または最大 8 音節の自然な塊）へ分割
         v_chunks: list[list[dict[str, Any]]] = []
         cur_vc: list[dict[str, Any]] = []
@@ -1738,14 +1778,15 @@ def _decode_difficulty_v12(
             sc_c = (2.2 if has_long >= 1 else 0.0) + min(2.0, has_long * 0.8) + min(1.5, len(chk) * 0.25) - wall_near * 1.4
             cand_chunks.append((sc_c, ci, chk))
 
-        # 時系列順に間隔を空けながら緑・黄を交互に割当（1フレーズ 4〜7 音節で 1〜2 本のレールを確保！）
+        # 緑と黄を均等に配分し、特殊色のフレーズ同士を離す。
         chosen_chunks: list[tuple[int, str, list[dict[str, Any]]]] = []
         g_cnt_v, y_cnt_v = 0, 0
-        last_sp_end_b = -99.0
-        # まず良質（スコア高＆壁少）な塊を時系列走査で均等ピック
         min_gap_sp_b = max(14.0, (end_beat / max(1, target_g_ph + target_y_ph + 2)) * 0.65)
+        if rapid_lyrics or wide_beats:
+            # 長音とまとまりの良い歌詞を優先し、曲の前半から枠を使い切らないようにする。
+            cand_chunks.sort(key=lambda x: -x[0])
         for pass_relax in (0, 1):
-            for sc_c, ci, chk in sorted(cand_chunks, key=lambda x: x[1]):
+            for sc_c, ci, chk in cand_chunks:
                 if g_cnt_v >= target_g_ph and y_cnt_v >= target_y_ph:
                     break
                 if pass_relax == 0 and sc_c < 1.2:
@@ -1764,7 +1805,6 @@ def _decode_difficulty_v12(
                 else:
                     y_cnt_v += 1
                 chosen_chunks.append((ci, kind_sp, chk))
-                last_sp_end_b = cb1
 
         for _, kind_sp, chk in chosen_chunks:
             for vn in chk:
@@ -2136,7 +2176,13 @@ def _decode_difficulty_v12(
             return ctrl
 
         dur_s = max(0.20, (b1 - b0) * spb)
-        arc_len = min(max_v * dur_s * (0.87 if lvl == 1 else (0.90 if lvl == 2 else (0.62 if lvl == 3 else 0.92))), {1: 7.85, 2: 7.95, 3: 7.35, 4: 9.65}[lvl])
+        arc_speed = {1: 0.87, 2: 0.90, 3: 0.62, 4: 0.92}[lvl]
+        if wide_beats:
+            # 短い母音で Hard の腕が Expert より忙しくなるのを避ける。
+            arc_speed = {1: 0.81, 2: 0.76, 3: 0.64, 4: 0.92}[lvl]
+        elif rapid_lyrics and lvl == 3:
+            arc_speed = 0.65
+        arc_len = min(max_v * dur_s * arc_speed, {1: 7.85, 2: 7.95, 3: 7.35, 4: 9.65}[lvl])
         x_lo, x_hi = (-4.38, 4.38) if is_special_kind == "single" else (((-1.45 if lvl == 1 else (-0.85 if lvl == 3 else -0.95)), 4.44) if hand_name == "right" else (-4.44, (1.45 if lvl == 1 else (0.85 if lvl == 3 else 0.95))))
         y_lo, y_hi = -2.42, 3.04
         cx_home = float(np.clip(bx1 * 0.55 + (2.35 if hand_name == "right" else (-2.35 if hand_name == "left" else 0.0)), x_lo + 0.6, x_hi - 0.6))
@@ -2157,6 +2203,15 @@ def _decode_difficulty_v12(
             (home_ang, 0.0),
         ]
         in_len0 = math.hypot(in_dx0, in_dy0)
+        # 拍の長い上級譜面では外縁に張り付く直線を避け、弧を描いて体幹へ戻る候補も比較。
+        broad_arc = (wide_beats and lvl == 4 and anchor_xy is None
+                     and not any(start <= b0 <= stop for start, stop in chorus_head_ranges))
+        if broad_arc:
+            for angle in (95, 145):
+                for sign in (-1, 1):
+                    sweep = math.radians(angle) * sign
+                    cand_dirs.append((home_ang - sweep * 0.65, sweep))
+                    cand_dirs.append((tan_ang - sweep / n_seg, sweep))
         best_arc_sc = -1e9
         best_ctrl: list[tuple[float, float, float]] | None = None
         seg_step = arc_len / float(n_seg)
@@ -2174,6 +2229,10 @@ def _decode_difficulty_v12(
             rx, ry = c_try[-1][1] - x0, c_try[-1][2] - y0
             rd = math.hypot(rx, ry)
             sc_a = rd * 1.45 - abs(c_try[-1][1] - cx_home) * 0.14
+            if broad_arc:
+                lengths = [math.hypot(x2 - x1, y2 - y1)
+                           for (_, x1, y1), (_, x2, y2) in zip(c_try, c_try[1:])]
+                sc_a += 1.6 * sum(lengths) + 2.0 * min(lengths)
             if rd < 1.2:
                 sc_a -= 8.0
             if has_prev_vec and in_len0 >= 0.40 and rd >= 0.40:
@@ -2224,6 +2283,15 @@ def _decode_difficulty_v12(
             allow_16_burst = is_hot_s
             max_fast_run = 6 if is_hot_s else 5
 
+        if wide_beats:
+            # テンポが遅くても伸ばす母音の間に入る語頭を逃さない。ブレイクでは間を残す。
+            if is_calm_s:
+                min_dt = min(min_dt, {1: 0.68, 2: 0.46, 3: 0.34, 4: 0.23}[lvl])
+            elif not is_hot_s:
+                min_dt = min(min_dt, {1: 0.55, 2: 0.34, 3: 0.23, 4: 0.115}[lvl])
+        elif rapid_lyrics and not is_hot_s:
+            min_dt *= {1: 0.80, 2: 0.77, 3: 0.83, 4: 1.0}[lvl]
+
         def _is_anc_rel(b_v: float) -> bool:
             if not anchor_rel_set:
                 return False
@@ -2251,6 +2319,8 @@ def _decode_difficulty_v12(
             # Normal/Hard ではアンカー外の余計な弱音節を抑制してサビ間リズム統一感を高める（偽拍は一切捏造しない！）
             if _is_anc_rel(b_v):
                 sc += 2.65
+                if (rapid_lyrics or wide_beats) and b_v - sb0_s in anchor_rel_set:
+                    sc += 1.5
             elif anchor_rel_set and (b_v - sb0_s) < 16.0 and lvl <= 2 and (not vn.get("is_strong")):
                 sc -= 0.75
             return sc
@@ -2393,6 +2463,18 @@ def _decode_difficulty_v12(
         save_as_vplan = (not has_vplan) and (sec_role == "chorus")
         anchor_rel_set = set(active_vplan.keys()) if has_vplan else None
 
+        # ゆったりしたサビでは初回から後続の反復にも実在する歌頭を優先する。
+        if wide_beats and lvl == 1 and save_as_vplan:
+            first = {float(v["beat"]) - sb0 for v in sec_vns if sb0 <= v["beat"] < sb0 + 16}
+            for repeat in eff_sections:
+                start = float(repeat["beat_start"])
+                if start <= sb0 or repeat.get("role") != "chorus" or repeat.get("motif_group") != gid:
+                    continue
+                other = {float(v["beat"]) - start for v in vocal_notes_all if start <= v["beat"] < start + 16}
+                shared = first & other
+                if len(shared) >= max(4, min(len(first), len(other)) * 0.5):
+                    anchor_rel_set = shared
+                    break
         # 難易度別ボーカル音節セレクト（100% 実ボーカル音節のみ！）
         sel_vns = _select_vocal_notes_for_difficulty(
             sec_vns, is_hot_s=is_hot_s, is_calm_s=is_calm_s, sb0_s=sb0, anchor_rel_set=anchor_rel_set
@@ -2546,7 +2628,8 @@ def _decode_difficulty_v12(
                 # 次音節が通常色に戻るならレール終了に十分な安全ギャップを確保
                 next_guard_b = max(0.35, 0.22 / spb) if (next_sp_kind != sp_kind) else 0.25
                 max_r_end = min(sb1 - 0.25, end_beat - 0.125, next_vb - next_guard_b)
-                want_sp_rail = (sus_b >= 0.75 or (gap_to_next_b >= 1.25 and is_ph_start)) and (max_r_end >= vb + 0.75)
+                want_sp_rail = (sus_b >= 0.75 or (gap_to_next_b >= 1.25 and is_ph_start)
+                                or (rapid_lyrics and sus_b >= 0.50)) and (max_r_end >= vb + 0.75)
                 if want_sp_rail:
                     r_b1 = min(max_r_end, max(vb + 0.75, end_b_vn))
                     r_b1 = round(r_b1 * 4.0) / 4.0
@@ -2592,8 +2675,11 @@ def _decode_difficulty_v12(
                     or (is_hot_s and lvl == 4 and sus_b >= 0.62 and gap_to_next_b >= 0.90)
                     or (lvl == 1 and sus_b >= 0.38 and gap_to_next_b >= 0.85)
                     or (lvl == 2 and sus_b >= 0.65 and gap_to_next_b >= 1.25)
+                    or ((rapid_lyrics or (wide_beats and lvl == 2)) and lvl <= 2 and sus_b >= 0.38 and gap_to_next_b >= 1.0)
                 )
             )
+            if (rapid_lyrics or (wide_beats and lvl == 2)) and lvl <= 2 and not next_is_sp:
+                max_rail_end = min(end_beat - 0.125, next_vb_rail - 0.25)
             can_rail_here = is_long_here and (max_rail_end >= vb + 0.72)
 
             if can_rail_here:
@@ -2670,16 +2756,30 @@ def _decode_difficulty_v12(
                             prev_single_run = 1
                             if save_as_vplan:
                                 cur_vplan[rel_key] = {"kind": "single_rail", "hand": rail_h, "rx0": ctrl_one[0][1], "ry0": ctrl_one[0][2]}
+                            # 歌とバンドの同時アタックを両手で受け、歌を伸ばす側だけをレールに残す。
+                            if (wide_beats and not is_calm_s and sub_real_atk[ti] and dv >= 0.44
+                                    and (lvl == 4 or (lvl == 3 and is_hot_s and is_str_vn))
+                                    and (is_uni or sub_drm[ti] >= 0.45 or sub_lead[ti] >= 0.45)
+                                    and _can_place(beat_h, vb * spb)):
+                                slash_counter[beat_h] += 1
+                                _, ax, ay = _v17_slash_xy(
+                                    beat_h, slash_counter[beat_h], b_x, h_y, -r_sgn, amp_mod_sec, vb, dv
+                                )
+                                ax = -r_sgn * max(1.55, -r_sgn * ax)
+                                if _emit_dot(beat_h, vb, ax, ay, vocal_dyn=dv):
+                                    saliency_stats["unison_double_hits"] += 1
                             # ★ v18+v20 両手独立（rail_plus_hits）: ロングトーン走行中に裏の「実物理楽器アタック」のみ反対手大空間スラッシュ！
                             #   （次の本命ボーカル音節を押し出さないよう 0.50 拍手前で安全停止！）
                             min_r_for_ind = 0.50 if lvl == 4 else (0.75 if (lvl == 3 or (lvl == 2 and is_hot_s and is_spacious_he)) else (2.00 if lvl == 1 else 0.95))
-                            if (r_end_act - vb) >= min_r_for_ind and (not is_calm_s):
+                            if (r_end_act - vb) >= min_r_for_ind and (not is_calm_s or (wide_beats and lvl == 4)):
                                 max_ind = {
                                     1: 1 if is_hot_s else 0,
                                     2: (7 if is_spacious_he else 3) if is_hot_s else 0,
                                     3: (6 if is_spacious_he else 2) if is_hot_s else (1 if is_spacious_song else 0),
                                     4: 18 if is_hot_s else (12 if is_spacious_vocal_sec else 3),
                                 }[lvl]
+                                if wide_beats and lvl >= 2 and (lvl != 3 or is_hot_s):
+                                    max_ind = max(max_ind, 1 if is_calm_s else 2)
                                 is_long_chorus_r = is_hot_s and ((r_end_act - vb) >= 1.25)
                                 min_ind_sep_b = (
                                     1.0 if (lvl == 1 or (not is_hot_s and not (lvl == 4 and is_spacious_vocal_sec)))
@@ -2687,6 +2787,9 @@ def _decode_difficulty_v12(
                                 )
                                 ind_lo = math.ceil((vb + (0.25 if ((lvl == 4 and (is_hot_s or is_spacious_song)) or (lvl == 2 and is_spacious_song and is_hot_s)) else 0.42)) * 4.0) / 4.0
                                 ind_lim = min(r_end_act - (0.06 if (lvl == 4 and (is_hot_s or is_spacious_song)) else 0.16), next_vb_rail - 0.50)
+                                if wide_beats and lvl == 4 and not is_calm_s:
+                                    ind_lo = vb + 0.25
+                                    min_ind_sep_b = 0.50
                                 # 0.5拍基本（Expert/Masterサビは0.25拍も探索）から真の楽器物理アタックのみ収集！
                                 ind_scan_step = 0.25 if (lvl == 4 or (lvl == 3 and is_hot_s)) else 0.50
                                 if ind_scan_step >= 0.50:
@@ -2754,6 +2857,8 @@ def _decode_difficulty_v12(
                 and _can_place("left", vb * spb)
                 and (
                     (is_hot_s and is_str_vn)
+                    or (wide_beats and (is_str_vn or (lvl >= 3 and dv >= 0.48)))
+                    or (rapid_lyrics and lvl == 1 and not is_calm_s and is_str_vn)
                     or (has_vplan and in_motif_head_v and saved_m is not None and saved_m.get("kind") == "pose")
                     or (is_hot_s and is_uni and dv >= 0.44 and lvl >= 2)
                     or (is_hot_s and is_burst_land and lvl >= 3 and dv >= 0.46)
@@ -2769,7 +2874,9 @@ def _decode_difficulty_v12(
                     ))
                 )
             )
-            if is_calm_s and not (is_str_vn and (is_ph_start or is_ph_end) and dv >= 0.84):
+            if is_calm_s and not (wide_beats and is_str_vn and (lvl >= 3 or is_ph_start)) and not (is_str_vn and (is_ph_start or is_ph_end) and dv >= 0.84):
+                want_dbl_v = False
+            if rapid_lyrics and lvl == 3 and dt_next < 0.20 and not is_str_vn:
                 want_dbl_v = False
 
             # Normal/Hard/Expert の平歌はコンパクト・サビは大開放に振って音楽エネルギー相関をさらに鮮明化！
@@ -2912,7 +3019,7 @@ def _decode_difficulty_v12(
             #      次の本命ボーカル音節の 0.50 拍手前で厳格停止し、狭い隙間への割り込みによる歌頭消滅を根絶！
             # -----------------------------------------------------------------
             silence_gap_b = next_vb - max(vb + 0.25, end_b_vn)
-            allow_verse_bg = (lvl == 4 and is_spacious_song and (not is_calm_s))
+            allow_verse_bg = (lvl == 4 and is_spacious_song and (not is_calm_s)) or (wide_beats and lvl >= 2)
             min_bg_gap = 0.90 if (lvl == 4 and is_hot_s) else (1.00 if (lvl == 4 and is_spacious_song) else (0.95 if (lvl == 3 and is_hot_s) else ((0.95 if is_spacious_he else 1.15) if is_hot_s else 1.25)))
             if ((lvl >= 2 and is_hot_s) or allow_verse_bg) and (not is_calm_s) and silence_gap_b >= min_bg_gap and (not next_is_sp):
                 bg_scan_step = 0.25 if (lvl == 4 and (is_hot_s or is_spacious_song)) else 0.50
@@ -5456,6 +5563,29 @@ def _decode_difficulty_v12(
         if occ == 1 and gid not in motif_blueprints and blueprint_list:
             motif_blueprints[gid] = blueprint_list
 
+    if wide_beats and lvl == 4:
+        # 語尾から次の歌頭までの空白にも、伴奏が続くときだけキック・リードを受け渡す。
+        # レールの終端を含む占有区間を先に確定し、歌頭の手前とフェードには踏み込まない。
+        occupied_until = 0.0
+        for n in sorted(notes, key=lambda note: note["beat"]):
+            stop = min(n["beat"] - 0.75, end_beat - 1.0, fade_start_beat if ending_type == "fade_out" else end_beat)
+            if stop - occupied_until >= 1.25 and occupied_until > 0:
+                for beat in range(math.ceil(occupied_until + 1.0), math.floor(stop) + 1):
+                    k = 4 * beat
+                    if k >= T or is_rest[k] or sub_voc_sounding[k] or not sub_real_atk[k]:
+                        continue
+                    if max(sub_drm[k], sub_lead[k], sub_bas[k]) < 0.55:
+                        continue
+                    angle = (beat % 4) * math.pi / 2
+                    for hand, sign in (("right", 1), ("left", -1)):
+                        x = 2.15 * sign + float(bx[k]) * 0.60 + 2.1 * math.cos(angle)
+                        y = float(hy[k]) * 0.65 + 2.35 * math.sin(angle) * sign
+                        x, y = wall_safe_xy(hand, beat, x, y, walls, spb)
+                        notes.append({"type": hand, "beat": float(beat), "x": round(x, 3), "y": round(y, 3),
+                                      "_vocal_dyn": float(sub_salience[k])})
+                        _record_stem_hit(beat)
+            occupied_until = max(occupied_until, n["rail"][-1][2] if n.get("rail") else n["beat"])
+
     # =========================================================================
     # 4b. v16 曲の終わり方タイプ別・専用フィニッシュ演出 (ending_profile 駆動！)
     #     通常ループ終了後の「片手ポツン終了」を全難易度で根絶し、音楽のラストと完全一体化！
@@ -5600,6 +5730,42 @@ def _decode_difficulty_v12(
                         _, wy_s2 = wall_safe_xy(h_y_chk, float(n2_y["beat"]), x2_y, ny_soft2, walls, spb)
                         n2_y["y"] = round(wy_s2, 3)
                         pts_y[i_y + 1] = (t2_y, x2_y, wy_s2, n2_y, False)
+    # 中低速で十分な時間がある長音は、肩を中心に弧を広げる。壁際のレールは保護する。
+    if wide_beats and lvl >= 3:
+        for n in notes:
+            if not n.get("rail") or n.get("_ending_lock") or n["type"] not in ("left", "right"):
+                continue
+            if any(n["beat"] - 0.8 / spb <= w["beat"] <= n["rail"][-1][2] + 0.8 / spb for w in walls):
+                continue
+            home = 1.8 if n["type"] == "right" else -1.8
+            rail_gain = 1.40
+            if lvl == 3:
+                # Expert では既に速いレールを拡大せず、ゆったりした箇所に振り幅を配分。
+                nodes = [[n["x"], n["y"], n["beat"]], *n["rail"]]
+                peak = max(math.hypot(x2 - x1, y2 - y1) / ((b2 - b1) * spb)
+                           for (x1, y1, b1), (x2, y2, b2) in zip(nodes, nodes[1:]))
+                rail_gain = min(rail_gain, max(1.0, 0.55 * max_v / max(peak, 0.01)))
+            x, y = sanitize_smh_xy(n["type"], home + (n["x"] - home) * rail_gain, n["y"] * rail_gain)
+            n["x"], n["y"] = round(x, 3), round(y, 3)
+            for seg in n["rail"]:
+                x, y = sanitize_smh_xy(n["type"], home + (seg[0] - home) * rail_gain, seg[1] * rail_gain)
+                seg[0], seg[1] = round(x, 3), round(y, 3)
+        notes = _snap_all_rail_plots(notes, walls, spb)
+    # 中低速の大きな拍と高速歌唱の強音節は、体幹付近に収まった片手動作を広く取る。
+    # 弱音・モチーフ・両手ポーズ・レールの形状は保持する。
+    if (wide_beats or rapid_lyrics) and lvl >= 3:
+        for n in notes:
+            if n["type"] not in ("left", "right") or any(n.get(k) for k in (
+                "rail", "_cross", "_ending_lock", "_pose_lock", "_is_rail_plot"
+            )):
+                continue
+            strength = float(n.get("_vocal_dyn", 0))
+            if strength < 0.44:
+                continue
+            gain = 1.0 + strength * (0.58 if wide_beats else 0.30)
+            home = 1.8 if n["type"] == "right" else -1.8
+            x, y = wall_safe_xy(n["type"], n["beat"], home + (n["x"] - home) * gain, n["y"] * gain, walls, spb)
+            n["x"], n["y"] = round(x, 3), round(y, 3)
     repaired, repair_info = repair_difficulty_playability(
         {"notes": notes, "walls": walls},
         bpm=bpm,
@@ -5621,7 +5787,7 @@ def _decode_difficulty_v12(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="v17 ボーカル音節楽譜駆動 × 強弱ダイナミクス連動 × 専用フィニッシュ × 6ステム主役度 × AIST++ 深層ダンス譜面生成 (v17)")
+    ap = argparse.ArgumentParser(description="音節・ステム解析と両手の動線に基づくダンス譜面生成")
     ap.add_argument("analysis_json", type=Path, help="analyze_audio.py の出力 JSON")
     ap.add_argument("--name", required=True, help="曲名")
     ap.add_argument("--artist", required=True, help="アーティスト名")
@@ -5653,7 +5819,7 @@ def main() -> None:
 
     mood_style = str((analysis.get("mood_profile") or {}).get("style", "groove_pop"))
     stem_mode = str((analysis.get("stem_analysis") or {}).get("mode", "hpss_fallback"))
-    print(f"[v17-dance] Generating vocal-syllable-driven groove (mood={mood_style}, stems={stem_mode}, vocal={analysis.get('vocal_summary', {}).get('mode', 'legacy')}, ending={analysis.get('ending_profile', {}).get('type', 'auto')}, seed={seed})...")
+    print(f"[v21-dance] 譜面生成中 (mood={mood_style}, stems={stem_mode}, vocal={analysis.get('vocal_summary', {}).get('mode', 'legacy')}, ending={analysis.get('ending_profile', {}).get('type', 'auto')}, seed={seed})...")
     dance = generate_pro_dance_trajectory(
         audio_path=args.audio,
         bpm=bpm,
@@ -5664,7 +5830,7 @@ def main() -> None:
         seed=seed,
         cfg_scale=args.cfg_scale,
     )
-    print(f"[v16-dance] Top inferred pro-dance genres for '{args.name}': {dance['top_genres']}")
+    print(f"[v21-dance] 推定ダンスジャンル '{args.name}': {dance['top_genres']}")
 
     difficulties: dict[str, Any] = {}
     repair_summary: dict[str, Any] = {}
@@ -5690,13 +5856,13 @@ def main() -> None:
     chart_obj = {
         "name": args.name,
         "artist": args.artist,
-        "mapper": "AI-Choreographer v18+v20 (Pro-Dance Choreography x Musical-Grid Sync)",
+        "mapper": "AI-Choreographer v21 (Hand Flow)",
         "bpm": bpm,
         "offset_ms": offset_ms,
         "audio_path": str(args.audio.as_posix()),
         "cover_path": str(args.cover.as_posix()) if args.cover else "",
         "generation_meta": {
-            "engine": "v17_vocal_syllable_driven",
+            "engine": "v21_hand_flow",
             "seed": seed,
             "cfg_scale": args.cfg_scale,
             "inferred_dance_genres": dance["top_genres"],

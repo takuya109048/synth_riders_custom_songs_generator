@@ -18,6 +18,7 @@ sources/*.meta.json
 sources/.stems_cache/
 covers/*
 *.synth
+/previews/
 *.zip
 
 # 一時ファイル・OS

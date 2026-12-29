@@ -15,6 +15,11 @@ from synth_mapping_helper import analysis as smh_analysis
 from synth_mapping_helper import rails as smh_rails
 from synth_mapping_helper import synth_format
 
+if __package__:
+    from .hand_flow import HandFlow
+else:
+    from hand_flow import HandFlow
+
 GRID_CM = 13.65
 
 # Synth Riders 実機基準＋v15（点線レール廃止・拍合わせ×明確な間×大空間切り替え・決めポーズ・対角スラッシュ・左右独立）
@@ -1406,6 +1411,20 @@ def _measure_vocal_dynamics_sync(
     }
 
 
+def _special_conflicts(notes: list[dict]) -> int:
+    """時刻順のノーツから、同時に異なる特殊色の操作を要求する組を数える。"""
+    busy_until = {}
+    conflicts = 0
+    for n in notes:
+        hand, beat = n["type"], float(n["beat"])
+        if any(beat <= end and other != hand and {hand, other} != {"left", "right"}
+               for other, end in busy_until.items()):
+            conflicts += 1
+        end = float(n["rail"][-1][2]) + 0.05 if n.get("rail") else beat
+        busy_until[hand] = max(beat + 0.12, end, busy_until.get(hand, -math.inf))
+    return conflicts
+
+
 def audit_difficulty(
     diff_name: str,
     diff_data: dict[str, Any],
@@ -1429,6 +1448,7 @@ def audit_difficulty(
     # 0. v12〜v16 実機プレイアビリティ＆Note-on-Rail 公式分類・モチーフ・編曲同期・主役度同期・ボーカル強弱・フィニッシュ品質検査
     playability = inspect_playability({"notes": notes, "walls": walls}, bpm, analysis=analysis, diff_name=diff_name)
     plot_parent: dict[int, int] = playability["plot_parent"]
+    flow = HandFlow(notes, plot_parent, spb, th["max_hand_speed_sq_s"]).metrics()
     motif_stats = _measure_section_motif_consistency(notes, analysis)
     arrangement_sync = _measure_arrangement_sync(notes, walls, analysis)
     saliency_sync = _measure_saliency_alignment(notes, analysis)
@@ -1703,16 +1723,8 @@ def audit_difficulty(
     green_special_sections = green_chains + green_rails
 
     # 緑(single)/黄色(both)と青/ピンクの同時混在衝突チェック（Special の手ロック混乱を防止！）
-    special_hand_conflicts = 0
-    for n in notes:
-        if n["type"] not in ("right", "left"):
-            continue
-        nb = float(n["beat"])
-        # 緑/黄レール走行中、または同スロットの黄色/緑に青・ピンクが重なるのを検知
-        if any((rs - 0.05) <= nb <= (re + 0.05) for rs, re in (*rail_intervals["single"], *rail_intervals["both"])):
-            special_hand_conflicts += 1
-        elif any(abs(nb - float(sn["beat"])) <= 0.12 for sn in (*green_notes, *yellow_notes)):
-            special_hand_conflicts += 1
+    # 通常レール中に特殊色が入る逆方向の拘束や、緑と黄の同時指定も検出する。
+    special_hand_conflicts = _special_conflicts(notes)
 
     # 5. 両手独立・スプリット・交互率・安全クロス・危険衝突・パラレルワイパー
     rail_plus_hit_count = 0
@@ -1998,7 +2010,8 @@ def audit_difficulty(
     }
     pattern_variety_count = sum(1 for v in pattern_cats.values() if v)
 
-    # 8. グリッド＆音楽一致度（v18: 公式標準 1/8拍=32分 または 1/6拍=3連/6連 を合法音楽グリッドとして認可！）
+    # v20 は全テンポで絶対拍の16分グリッドを必須とする。旧解析は従来の許容範囲を維持。
+    off_16th = sum(abs(b * 4 - round(b * 4)) > 1e-5 for b in beats)
     off_32nd = sum(
         1
         for n in notes
@@ -2018,6 +2031,10 @@ def audit_difficulty(
     avg_nps = len(notes) / dur_sec
 
     failures: list[str] = []
+    if flow["both_transition_overspeed"]:
+        failures.append(f"両手ノートへの移行・復帰で速度超過または同時拘束が {flow['both_transition_overspeed']} 件あります")
+    if flow["rail_curve_overspeed"]:
+        failures.append(f"補間後に速度超過または時刻逆転があるレールが {flow['rail_curve_overspeed']} 本あります")
     if smh_warn_counts.get("spiral_breakdown", 0) > 0:
         failures.append(f"SMH公式警告: 到達不可能な spiral_breakdown が {smh_warn_counts['spiral_breakdown']} 件あります")
     if smh_warn_counts.get("spiral_distortion", 0) > 0:
@@ -2072,7 +2089,9 @@ def audit_difficulty(
         failures.append("高エネルギーのアウトロが途中でスカスカに途切れています")
     if special_hand_conflicts > 0:
         failures.append(f"緑/黄色スペシャルと青/ピンクの同時混在衝突が {special_hand_conflicts} 件あります")
-    if off_32nd > 0:
+    if vmode_g == "vocal_musical_grid_v20" and off_16th:
+        failures.append(f"v20 の16分グリッドから外れたノーツが {off_16th} 件あります")
+    elif off_32nd > 0:
         failures.append(f"1/8拍音楽グリッドから外れたノーツが {off_32nd} 件あります")
     if ratio_32nd_pct > max_32nd_pct:
         failures.append(
@@ -2324,6 +2343,7 @@ def audit_difficulty(
         + smh_warn_counts.get("spiral_distortion", 0) * 5
         + smh_warn_counts.get("head_area", 0) * 5
         + over_speed_count * 5
+        + (flow["both_transition_overspeed"] + flow["rail_curve_overspeed"]) * 5
         + unsafe_collisions * 15
         + spatial_collisions * 8
         + same_hand_micro_overlap * 8
@@ -2378,7 +2398,11 @@ def audit_difficulty(
             "p90_speed_sq_s": round(p90_speed, 1),
             "p95_speed_sq_s": round(p95_speed, 1),
             "over_speed_count": over_speed_count,
+            **flow,
+            "off_16th_grid_notes": off_16th,
             "spatial_collisions": spatial_collisions,
+            "unsafe_cross_collisions": unsafe_collisions,
+            "wall_conflicts": wall_conflicts,
             "same_hand_micro_overlap": same_hand_micro_overlap,
             "visual_overlap_pct": round(visual_overlap_pct, 1),
             "reversal_pct": round(reversal_pct, 1),
@@ -2491,11 +2515,13 @@ def main() -> int:
     parser.add_argument("chart", type=Path, help="検査対象の .chart.json")
     parser.add_argument("--analysis", type=Path, default=None, help="対応する .analysis.json")
     args = parser.parse_args()
+    if args.analysis and not args.analysis.is_file():
+        parser.error(f"解析 JSON が見つかりません: {args.analysis}")
 
     chart = json.loads(args.chart.read_text(encoding="utf-8"))
     analysis = (
         json.loads(args.analysis.read_text(encoding="utf-8"))
-        if (args.analysis and args.analysis.is_file())
+        if args.analysis
         else None
     )
     bpm = float(chart["bpm"])
@@ -2506,7 +2532,7 @@ def main() -> int:
         "bpm": bpm,
         "difficulties": {},
         "cross_difficulty_failures": [],
-        "passed": True,
+        "passed": bool(chart.get("difficulties")),
     }
     for dname, ddata in chart.get("difficulties", {}).items():
         res = audit_difficulty(dname, ddata, bpm, offset_ms, analysis)
