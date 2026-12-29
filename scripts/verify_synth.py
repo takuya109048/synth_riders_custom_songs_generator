@@ -72,6 +72,8 @@ def verify_synth_strict(
     max_first_note_diff_sec: float = 0.15,
     max_drift_median_ms: float = 18.0,
     require_zero_offset_meta: bool = True,
+    expected_difficulties: dict[str, Any] | None = None,
+    strict_grid: bool = False,
 ) -> dict[str, Any]:
     """同梱OGG実波形と全ノーツ・壁・ブックマークの整合性を7観点で入念に検査する。"""
     if not synth_path.is_file():
@@ -84,6 +86,18 @@ def verify_synth_strict(
     loaded = synth_format.SynthFile.from_synth(synth_path)
     if loaded.errors:
         errors.append(f"SynthFile.from_synth パースエラー: {loaded.errors}")
+    if expected_difficulties is not None:
+        for name, spec in expected_difficulties.items():
+            if name not in loaded.difficulties:
+                errors.append(f"[{name}] 往復読み込み後に難易度が欠落しました")
+                continue
+            counts = loaded.difficulties[name].get_counts()
+            heads = spec.get("notes", [])
+            rails = sum(bool(n.get("rail")) for n in heads)
+            expected = {"notes": len(heads) - rails, "rails": rails, "walls": len(spec.get("walls", []))}
+            for key, target in expected.items():
+                if counts[key]["total"] != target:
+                    errors.append(f"[{name}] {key} 件数が元譜面と不一致: {counts[key]['total']} != {target}")
 
     with zipfile.ZipFile(synth_path) as zf:
         names = set(zf.namelist())
@@ -214,7 +228,11 @@ def verify_synth_strict(
         if first_note_s >= 0:
             for nt in note_heads:
                 rel_beat = (nt - first_note_s) / spb
-                if bpm >= 140.0:
+                if strict_grid:
+                    # v20 では先頭ごとずれた譜面も検出するため、絶対拍で検査する。
+                    if abs(nt / spb * 4 - round(nt / spb * 4)) > 1e-4:
+                        off_grid_count += 1
+                elif bpm >= 140.0:
                     err_4 = abs(rel_beat * 4.0 - round(rel_beat * 4.0))
                     if err_4 > 0.025:
                         off_grid_count += 1
@@ -224,7 +242,7 @@ def verify_synth_strict(
                     if min(err_8, err_6) > 0.035:
                         off_grid_count += 1
             if off_grid_count > 0:
-                grid_label = "16分グリッド(1/4拍)" if bpm >= 140.0 else "音楽グリッド(1/8拍・1/6拍3連)"
+                grid_label = "16分グリッド(1/4拍)" if strict_grid or bpm >= 140.0 else "音楽グリッド(1/8拍・1/6拍3連)"
                 errors.append(
                     f"[{diff_name}] {grid_label}から外れた非音楽的タイミングのノートが "
                     f"{off_grid_count}/{len(note_heads)} 件あります（音ズレ原因）"

@@ -14,6 +14,7 @@ audit_choreography.inspect_playability() が検出した実機プレイアビリ
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import sys
@@ -26,6 +27,7 @@ from synth_mapping_helper import rails as smh_rails
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_choreography as auditor
+from hand_flow import HandFlow
 
 SAFE_APEX_RADIUS = smh_analysis.SPIRAL_APEX - 0.26  # 4.50
 SAFE_ABS_X_MAX = smh_analysis.SPIRAL_APEX - 0.24    # 4.52
@@ -226,6 +228,35 @@ def _enforce_smh_rail_curves(notes: list[dict[str, Any]], walls: list[dict[str, 
                 for seg in n["rail"]:
                     if abs(float(seg[2]) - bad_b) <= 1.5 and seg[1] > -0.45:
                         seg[1] = round(min(float(seg[1]) - 0.85, -0.45), 3)
+
+
+def refine_hand_flow(
+    notes: list[dict], walls: list[dict], bpm: float, diff_name: str, analysis: dict | None,
+) -> tuple[list[dict], dict]:
+    """全色の接続を補正し、元譜面にない物理違反が生じた候補を棄却する。"""
+    spb = 60.0 / bpm
+    cap = auditor.THRESHOLDS.get(diff_name, auditor.THRESHOLDS["Hard"])["max_hand_speed_sq_s"]
+    parents = auditor._classify_rail_beat_plots(notes)[0]
+    candidate = copy.deepcopy(notes)
+    flow = HandFlow(candidate, parents, spb, cap)
+    before = flow.metrics()
+    changed = flow.refine(lambda hand, b, x, y: wall_safe_xy(hand, b, x, y, walls, spb))
+    after = flow.metrics()
+    accept = all(after[key] <= before[key] for key in (
+        "rail_curve_overspeed", "both_transition_overspeed", "fast_reversals",
+    ))
+    if changed and accept and len(notes) >= 10:
+        report = auditor.audit_difficulty(diff_name, {"notes": candidate, "walls": walls},
+                                          bpm, int((analysis or {}).get("offset_ms", 0)), analysis)
+        m = report["metrics"]
+        accept = not m["smh_warnings"] and not any(m[key] for key in (
+            "spatial_collisions", "same_hand_micro_overlap", "over_speed_count", "sustained_cross_runs",
+            "wall_opposite_side_notes", "rail_plot_off_curve_count", "special_hand_conflicts",
+            "unsafe_cross_collisions", "wall_conflicts",
+        ))
+    return (candidate if accept else notes), {
+        "changed": changed if accept else 0, "before": before, "after": after if accept else before,
+    }
 
 
 def repair_difficulty_playability(
@@ -691,6 +722,7 @@ def repair_difficulty_playability(
             notes = [n for ni, n in enumerate(notes) if ni not in final_drop_col]
             notes = _snap_all_rail_plots(notes, walls, spb)
 
+    notes, flow_summary = refine_hand_flow(notes, walls, bpm, diff_name, analysis)
     for n in notes:
         n.pop("_is_rail_plot", None)
         n.pop("_cross", None)
@@ -703,7 +735,9 @@ def repair_difficulty_playability(
     final_insp = auditor.inspect_playability({"notes": notes, "walls": walls}, bpm, analysis=analysis, diff_name=diff_name)
     return {"notes": notes, "walls": walls}, {
         "rounds_used": rnd + 1,
-        "remaining_issues": final_insp["issue_count"],
+        "remaining_issues": (final_insp["issue_count"] + flow_summary["after"]["both_transition_overspeed"]
+                             + flow_summary["after"]["rail_curve_overspeed"]),
+        "hand_flow": flow_summary,
         "log": repair_log,
     }
 

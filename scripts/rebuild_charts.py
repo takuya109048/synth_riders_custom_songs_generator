@@ -24,7 +24,7 @@ import shlex
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +43,18 @@ class SongJob:
     audio_path: Path
     cover_path: Path | None
     analysis_path: Path
+    synth_path: Path | None = None
+
+
+def preview_job(job: SongJob, folder: Path, *, skip_analyze: bool) -> SongJob:
+    """入力音源とカバーを共有し、出力だけを比較用の新規フォルダに分ける。"""
+    base = job.chart_path.name.removesuffix(".chart.json")
+    return replace(
+        job,
+        chart_path=folder / job.chart_path.name,
+        analysis_path=job.analysis_path if skip_analyze else folder / f"{base}.analysis.json",
+        synth_path=folder / f"{base}.synth",
+    )
 
 
 def _resolve_repo_path(raw: str | None) -> Path | None:
@@ -188,6 +200,8 @@ def build_pipeline_commands(job: SongJob, args: argparse.Namespace) -> list[tupl
             "scripts/build_synth.py",
             chart_arg,
         ]
+        if job.synth_path:
+            build_cmd.extend(["--output", _to_repo_rel_posix(job.synth_path)])
         steps.append(("build", build_cmd))
 
     return steps
@@ -233,6 +247,7 @@ def main() -> int:
     )
     ap.add_argument("--continue-on-error", action="store_true", help="1 曲失敗しても残りの曲の処理を続行する")
     ap.add_argument("--dry-run", action="store_true", help="実行せずに全コマンドとファイル有無チェックだけ表示する")
+    ap.add_argument("--preview", metavar="NAME", help="既存曲を変更せず previews/NAME に比較用の新規出力を作る")
     args = ap.parse_args()
 
     jobs = discover_song_jobs(args.filter)
@@ -240,7 +255,7 @@ def main() -> int:
         print("対象の譜面 JSON が見つかりませんでした（charts/*.chart.json を確認してください）。")
         return 1
 
-    print(f"=== v20 既存曲一括再生成 ({len(jobs)} 曲, dry_run={args.dry_run}) ===")
+    print(f"=== v21 既存曲一括再生成 ({len(jobs)} 曲, dry_run={args.dry_run}) ===")
     if (not args.fallback_rule_based) and (not args.ckpt.exists()):
         msg = (
             f"学習済みダンスモデルが見つかりません: {args.ckpt}\n"
@@ -252,6 +267,17 @@ def main() -> int:
         else:
             print(f"[ERROR] {msg}", file=sys.stderr)
             return 2
+
+    if args.preview is not None:
+        root = REPO_ROOT / "previews"
+        folder = (root / args.preview).resolve()
+        if folder.parent != root or not args.preview or Path(args.preview).name != args.preview:
+            ap.error("--preview にはフォルダ名を1つだけ指定してください")
+        if not args.dry_run:
+            if folder.exists():
+                ap.error(f"比較先が既に存在します。別の名前を指定してください: {folder}")
+            folder.mkdir(parents=True, exist_ok=False)
+        jobs = [preview_job(job, folder, skip_analyze=args.skip_analyze) for job in jobs]
 
     results: list[tuple[str, str, float]] = []
     any_failed = False

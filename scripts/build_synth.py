@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -120,14 +121,18 @@ def build_data_container(bpm: float, diff_spec: dict[str, Any]) -> synth_format.
         beat = float(note["beat"])
         x = float(note["x"])
         y = float(note["y"])
-        if not (-9.0 <= x <= 9.0 and -6.0 <= y <= 6.0):
+        if not math.isfinite(beat) or not (-9.0 <= x <= 9.0 and -6.0 <= y <= 6.0):
             raise ValueError(f"座標が範囲外です: beat={beat}, x={x}, y={y}")
+        if beat in getattr(dc, ntype):
+            raise ValueError(f"同色・同拍のノートが重複しています: {ntype} beat={beat}")
 
         points = [[x, y, beat]]
         for seg in note.get("rail", []):
             sx, sy, sb = float(seg[0]), float(seg[1]), float(seg[2])
-            if sb <= points[-1][2]:
+            if not math.isfinite(sb) or sb <= points[-1][2]:
                 raise ValueError(f"レール節の時刻が単調増加ではありません: {seg}")
+            if not (-9.0 <= sx <= 9.0 and -6.0 <= sy <= 6.0):
+                raise ValueError(f"レール節の座標が範囲外です: {seg}")
             points.append([sx, sy, sb])
 
         nodes = np.array(points, dtype=float)
@@ -138,6 +143,8 @@ def build_data_container(bpm: float, diff_spec: dict[str, Any]) -> synth_format.
         if wtype not in VALID_WALL_TYPES:
             raise ValueError(f"不正な壁種別: {wtype} (許可値: {sorted(VALID_WALL_TYPES)})")
         beat = float(wall["beat"])
+        if not math.isfinite(beat) or beat in dc.walls:
+            raise ValueError(f"壁の拍が不正または重複しています: beat={beat}")
         # chart.json の壁 x, y は公式エディタ標準位置 (WALL_OFFSETS) からの相対オフセットとする。
         # (0.0, 0.0) を指定すれば公式エディタと同じ安全で避けやすい標準位置に配置される。
         rel_x = float(wall.get("x", wall.get("offset_x", 0.0)))
@@ -166,6 +173,7 @@ def build_synth(
     trim_silence: bool = True,
     lead_in_sec: float = 1.0,
     tail_pad_sec: float = 2.0,
+    audio_delay_ms: int = 0,
 ) -> Path:
     chart = json.loads(chart_path.read_text(encoding="utf-8"))
 
@@ -196,7 +204,7 @@ def build_synth(
     if trim_silence and offset_ms > 0:
         lead_in_beats = max(4, int(math.ceil(max(0.0, float(lead_in_sec)) / spb)))
         target_lead = lead_in_beats * spb
-        raw_offset_sec = offset_ms / 1000.0
+        raw_offset_sec = (offset_ms - audio_delay_ms) / 1000.0
         if raw_offset_sec >= target_lead:
             trim_start_sec = raw_offset_sec - target_lead
         else:
@@ -258,6 +266,28 @@ def build_synth(
     return output_path
 
 
+def _suggest_audio_delay(report: dict[str, Any]) -> int:
+    """全難易度の区間誤差の最大絶対値を最小化する、微小な一括補正のみ許可。"""
+    if report["passed"] or not report["difficulties"]:
+        return 0
+    errors = []
+    biases = []
+    for diff in report["difficulties"].values():
+        if len(diff["drift_segments"]) != 4:
+            return 0
+        errors.extend(seg["median_signed_err_ms"] for seg in diff["drift_segments"])
+        biases.append(diff["global_attack_bias_ms"])
+    if max(map(abs, errors)) <= 18 and max(map(abs, biases)) <= 15:
+        return 0
+    # 一様なシフトで全区間を直せないテンポ変動や、大きな位相違いは再解析に回す。
+    delay = round((min(errors) + max(errors)) / 2)
+    if abs(delay) > 10 or any(abs(err - delay) > 18 for err in errors):
+        return 0
+    if any(abs(bias - delay) > 15 for bias in biases):
+        return 0
+    return delay
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="譜面JSONから.synthファイルを生成・厳密検証")
     parser.add_argument("chart", type=Path, help="入力譜面JSONパス")
@@ -266,8 +296,32 @@ def main() -> int:
     parser.add_argument("--lead-in", type=float, default=1.0, help="冒頭に残すリードイン秒数 (既定: 1.0)")
     args = parser.parse_args()
 
-    out = build_synth(args.chart, args.output, trim_silence=not args.no_trim, lead_in_sec=args.lead_in)
-    report = verifier.verify_synth_strict(out, require_zero_offset_meta=not args.no_trim)
+    chart = json.loads(args.chart.read_text(encoding="utf-8"))
+    mode = chart.get("generation_meta", {}).get("vocal_summary", {}).get("mode")
+    strict = not args.no_trim and mode == "vocal_musical_grid_v20"
+    base = slugify(f"{chart.get('artist', 'Unknown')} - {chart['name']}")
+    out = args.output or REPO_ROOT.parent / f"{base}.synth"
+    # ゲームから見えない作業領域で往復検証し、不合格ファイルで既存曲を上書きしない。
+    with tempfile.TemporaryDirectory() as tmp:
+        candidate = Path(tmp) / "candidate.synth"
+        delay = 0
+        for attempt in range(2):
+            build_synth(args.chart, candidate, trim_silence=not args.no_trim,
+                        lead_in_sec=args.lead_in, audio_delay_ms=delay)
+            report = verifier.verify_synth_strict(
+                candidate, require_zero_offset_meta=not args.no_trim,
+                expected_difficulties=chart["difficulties"], strict_grid=strict,
+            )
+            report["file"] = str(out)
+            report["audio_delay_ms"] = delay
+            if report["passed"]:
+                shutil.copyfile(candidate, out)
+                break
+            if attempt or not strict or int(chart.get("offset_ms", 0)) <= 0:
+                break
+            delay = _suggest_audio_delay(report)
+            if not delay:
+                break
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["passed"] else 1
 
