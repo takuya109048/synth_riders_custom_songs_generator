@@ -1,18 +1,18 @@
-"""既存 charts/*.chart.json を自動検出し、v14 パイプライン
-（6ステム音源分離・主役度解析 → v14 譜面再生成 → 厳格監査 → .synth ビルド＆検証）
+"""既存 charts/*.chart.json を自動検出し、現行パイプライン
+（6ステム音源分離・RMS 50% 知覚アタック校正・ボーカルレイドバック補正＋4分/8分/厳選16分の音楽グリッド解析（32分・3連撤廃） → v18 フルダンス振り付け（9大パターン・13種編曲演出・AIST++・強弱・フィニッシュ）× v20 音楽グリッド同期譜面再生成 → 厳格 ±40ms 音節＆実アタック一致率 >= 86%＋v18 ダンス基準監査 → 整数拍リードイン .synth ビルド＆OGG 実音検証）
 を一括実行するバッチ再生成スクリプト。
 
 使用例:
-  # 既存4曲すべてを 6ステム解析〜.synth ビルドまで一括再生成
+  # 既存曲すべてを v20 解析〜.synth ビルドまで一括再生成
   uv run python scripts/rebuild_charts.py
 
   # 実行内容だけ事前確認（ドライラン）
   uv run python scripts/rebuild_charts.py --dry-run
 
   # 特定の曲だけ再生成（部分一致フィルタ）
-  uv run python scripts/rebuild_charts.py --filter アイドル --filter Clarity
+  uv run python scripts/rebuild_charts.py --filter STONE --filter SAKURA
 
-  # すでに v14 6ステム解析済みの場合、解析工程をスキップして譜面生成〜ビルドのみ再実行
+  # すでに v20 解析済みの場合、解析工程をスキップして譜面生成〜ビルドのみ再実行
   uv run python scripts/rebuild_charts.py --skip-analyze
 """
 
@@ -195,7 +195,7 @@ def build_pipeline_commands(job: SongJob, args: argparse.Namespace) -> list[tupl
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="既存 charts/*.chart.json を v14 パイプラインで一括再解析・再生成・監査・.synth ビルドする"
+        description="既存 charts/*.chart.json を現行パイプライン（レイドバック補正＋音楽グリッド解析・v18 フルダンス振り付け×v20 タイミング同期・整数拍リードイン）で一括再解析・再生成・監査・.synth ビルドする"
     )
     ap.add_argument(
         "--filter",
@@ -240,7 +240,7 @@ def main() -> int:
         print("対象の譜面 JSON が見つかりませんでした（charts/*.chart.json を確認してください）。")
         return 1
 
-    print(f"=== v14 既存曲一括再生成 ({len(jobs)} 曲, dry_run={args.dry_run}) ===")
+    print(f"=== v20 既存曲一括再生成 ({len(jobs)} 曲, dry_run={args.dry_run}) ===")
     if (not args.fallback_rule_based) and (not args.ckpt.exists()):
         msg = (
             f"学習済みダンスモデルが見つかりません: {args.ckpt}\n"

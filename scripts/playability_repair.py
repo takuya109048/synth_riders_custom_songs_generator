@@ -348,9 +348,13 @@ def repair_difficulty_playability(
                                     seg[0] = round(min(float(seg[0]), lx_safe) if near_side_wall != "left_wall" else max(min(float(seg[0]), 1.65), 0.75), 3)
             repair_log.append(f"r{rnd}: unwrapped {len(unwrap_ids)} sustained-cross notes")
 
-        # (C) 明確な無音・休符ブレイク拍の誤配置間引き
+        # (C) 明確な無音・休符ブレイク拍の誤配置間引き（専用フィニッシュ _ending_lock は保護！）
         if insp["quiet_rest_intrusion_pct"] > float(th.get("max_quiet_rest_intrusion_pct", 12.0)):
-            drop_rest = {int(iss["note_idx"]) for iss in issues if iss["kind"] == "quiet_rest_note"}
+            drop_rest = {
+                int(iss["note_idx"])
+                for iss in issues
+                if iss["kind"] == "quiet_rest_note" and not notes[int(iss["note_idx"])].get("_ending_lock")
+            }
             if drop_rest:
                 notes = [n for idx_n, n in enumerate(notes) if idx_n not in drop_rest]
                 repair_log.append(f"r{rnd}: removed {len(drop_rest)} quiet-rest notes")
@@ -422,7 +426,7 @@ def repair_difficulty_playability(
                 dt = t - pt
                 dist = math.hypot(x - px, y - py)
                 if dt < 0.108 or (dt < 0.155 and dist < 1.28):
-                    if not has_r:
+                    if (not has_r) and (not n.get("_ending_lock")):
                         continue
             keep_n.append(n)
             end_t = float(n["rail"][-1][2]) * spb if has_r else t
@@ -640,6 +644,10 @@ def repair_difficulty_playability(
                             final_drop_col.add(id2)
                         elif id1 in plot_parent_map:
                             final_drop_col.add(id1)
+                        elif notes[id2].get("_ending_lock") and not notes[id1].get("_ending_lock"):
+                            final_drop_col.add(id1)
+                        elif notes[id1].get("_ending_lock") and not notes[id2].get("_ending_lock"):
+                            final_drop_col.add(id2)
                         elif "rail" not in notes[id2]:
                             final_drop_col.add(id2)
                         elif "rail" not in notes[id1]:
@@ -659,7 +667,10 @@ def repair_difficulty_playability(
                     if 1e-4 < dt <= 1.2:
                         d_ab = math.hypot(float(b["x"]) - x1, float(b["y"]) - y1)
                         if (dt < 0.105 or (dt < 0.155 and d_ab < 1.28)) and ("rail" not in b):
-                            final_drop_col.add(i2)
+                            if b.get("_ending_lock") and not a.get("_ending_lock") and ("rail" not in a):
+                                final_drop_col.add(i1)
+                            else:
+                                final_drop_col.add(i2)
                             continue
                         if d_ab / dt > hard_speed_cap * 0.94:
                             lim = hard_speed_cap * dt * 0.84
@@ -667,10 +678,13 @@ def repair_difficulty_playability(
                             nx, ny = wall_safe_xy(hand, float(b["beat"]), x1 + (float(b["x"]) - x1) * r_ab, y1 + (float(b["y"]) - y1) * r_ab, walls, spb)
                             nd_ab = math.hypot(nx - x1, ny - y1)
                             if (dt < 0.155 and nd_ab < 1.28) and ("rail" not in b):
-                                final_drop_col.add(i2)
+                                if b.get("_ending_lock") and not a.get("_ending_lock") and ("rail" not in a):
+                                    final_drop_col.add(i1)
+                                else:
+                                    final_drop_col.add(i2)
                             elif nd_ab / dt <= hard_speed_cap * 0.96:
                                 b["x"], b["y"] = round(nx, 3), round(ny, 3)
-                            elif "rail" not in b:
+                            elif "rail" not in b and not b.get("_ending_lock"):
                                 final_drop_col.add(i2)
             if not final_drop_col:
                 break
@@ -680,6 +694,9 @@ def repair_difficulty_playability(
     for n in notes:
         n.pop("_is_rail_plot", None)
         n.pop("_cross", None)
+        n.pop("_pose_lock", None)
+        n.pop("_ending_lock", None)
+        n.pop("_vocal_dyn", None)
     notes.sort(key=lambda n: (float(n["beat"]), 0 if n["type"] == "right" else 1))
     walls.sort(key=lambda w: float(w["beat"]))
 

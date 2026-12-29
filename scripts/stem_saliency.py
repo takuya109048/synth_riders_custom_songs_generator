@@ -30,7 +30,7 @@ from typing import Any
 import librosa
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter
-from scipy.signal import resample_poly
+from scipy.signal import find_peaks, resample_poly
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_STEM_CACHE_DIR = REPO_ROOT / "sources" / ".stems_cache"
@@ -240,6 +240,148 @@ def _compose_lead_inst(stems: dict[str, np.ndarray]) -> np.ndarray:
     return out
 
 
+def _extract_discrete_band_attacks(
+    y_sig: np.ndarray,
+    *,
+    sr: int,
+    bpm: float,
+    offset_sec: float,
+    n_slots: int,
+    fmin: float,
+    fmax: float,
+    bands: list[tuple[float, float]],
+    mix_ref: float,
+    rel_floor: float = 0.045,
+    rel_span: float = 0.16,
+    min_height: float = 0.22,
+    min_prom: float = 0.10,
+    min_rms_ratio: float = 1.28,
+    snap_tol_sec: float = 0.034,
+) -> list[np.ndarray]:
+    """高時間分解能（hop=128 ≈ 5.8ms フラックス + hop=64 ≈ 2.9ms RMS 25% 物理立ち上がり）で
+    楽器ステムの離散アタックを抽出し、「1物理アタック＝1スロット厳守（滲みゼロ！）」の配列を返す (v18)。
+    """
+    spb = 60.0 / max(40.0, float(bpm))
+    if y_sig.size < 1024 or float(np.max(np.abs(y_sig))) < 1e-5:
+        return [np.zeros(n_slots, dtype=np.float64) for _ in bands]
+
+    hop_det = 128  # ~5.8ms
+    hop_rms = 64   # ~2.9ms
+    y_f = y_sig.astype(np.float32)
+
+    S = librosa.feature.melspectrogram(
+        y=y_f, sr=sr, n_fft=1024, hop_length=hop_det, n_mels=64, fmin=fmin, fmax=fmax
+    )
+    n_f = S.shape[1]
+    S_max = max(float(np.max(S)), 1e-12)
+    S_comp = np.log1p(28.0 * (S / S_max))
+    mf = librosa.mel_frequencies(n_mels=64, fmin=fmin, fmax=fmax)
+
+    # ミックス基準存在ゲート（無音リークからの誤発火を遮断）
+    rms_det = _align_len(librosa.feature.rms(y=y_f, frame_length=1024, hop_length=hop_det)[0], n_f)
+    gate_det = np.clip((rms_det / max(mix_ref, 1e-4) - rel_floor) / max(rel_span, 1e-4), 0.0, 1.0)
+
+    # 超高分解能短窓 RMS（物理アタック立ち上がり 25% 点の精密逆走用）
+    rms_hi = librosa.feature.rms(y=y_f, frame_length=256, hop_length=hop_rms)[0]
+    rms_hi_ref = max(float(np.percentile(rms_hi, 96)), 1e-5)
+
+    dt_det = hop_det / float(sr)
+    min_dist_f = max(8, int(round(max(0.062, spb * 0.19) / dt_det)))
+    med_win = max(19, int(round(1.2 / dt_det)) | 1)
+
+    outputs: list[np.ndarray] = []
+    for lo_f, hi_f in bands:
+        slot_arr = np.zeros(n_slots, dtype=np.float64)
+        bmask = (mf >= lo_f) & (mf <= hi_f)
+        sub_S = S_comp[bmask] if np.any(bmask) else S_comp
+        # 2フレームラグ (≈11.6ms) 差分で立ち上がりを鋭く捉える
+        diff = np.zeros_like(sub_S)
+        if n_f > 2:
+            diff[:, 2:] = np.maximum(0.0, sub_S[:, 2:] - sub_S[:, :-2])
+        raw = np.mean(diff, axis=0)
+        local_base = median_filter(raw, size=med_win)
+        peaked = np.maximum(0.0, raw - local_base * 0.55) * gate_det
+        nz = peaked[peaked > 1e-5]
+        if len(nz) < 4:
+            outputs.append(slot_arr)
+            continue
+        hi_v = max(float(np.percentile(nz, 98.5)), 1e-6)
+        norm_env = np.clip(peaked / hi_v, 0.0, 1.25)
+        smooth_env = gaussian_filter1d(norm_env, sigma=0.85)
+
+        pks, _ = find_peaks(
+            smooth_env,
+            height=min_height,
+            prominence=min_prom,
+            distance=min_dist_f,
+        )
+        for pk in pks:
+            pk_i = int(pk)
+            val = float(np.clip(norm_env[pk_i], 0.0, 1.0))
+            if val < min_height:
+                continue
+            # 短窓 RMS で物理アタック立ち上がり 25% 到達点へ逆走（+20〜35ms のピーク遅延を根絶！）
+            c64 = pk_i * 2
+            lo64 = max(0, c64 - 14)  # -40ms
+            hi64 = min(len(rms_hi), c64 + 6)
+            seg = rms_hi[lo64:hi64]
+            if len(seg) >= 3:
+                pk_r = int(np.argmax(seg))
+                v_pk = float(seg[pk_r])
+                if v_pk < rms_hi_ref * 0.09:
+                    continue
+                v_min = float(np.min(seg[: pk_r + 1]))
+                # 定常歪みギターや持続音の微振動を弾く真の物理アタック立ち上がり比ゲート
+                if v_pk < max(v_min * min_rms_ratio, v_min + rms_hi_ref * 0.04):
+                    continue
+                lvl25 = v_min + 0.25 * (v_pk - v_min)
+                ar = pk_r
+                while ar > 0 and float(seg[ar - 1]) >= lvl25:
+                    ar -= 1
+                t_att = (lo64 + ar) * hop_rms / float(sr)
+            else:
+                t_att = pk_i * dt_det
+
+            b_raw = (t_att - offset_sec) / spb
+            if b_raw < -0.15:
+                continue
+            si = int(round(b_raw * 4.0))
+            if 0 <= si < n_slots:
+                err_s = abs(b_raw - si * 0.25) * spb
+                if err_s <= snap_tol_sec:
+                    if val > slot_arr[si]:
+                        slot_arr[si] = val
+        outputs.append(slot_arr)
+    return outputs
+
+
+def _map_discrete_frame_peaks_to_slots(
+    arr_frames: np.ndarray,
+    frame_times: np.ndarray,
+    *,
+    bpm: float,
+    offset_sec: float,
+    n_slots: int,
+    min_height: float = 0.28,
+    snap_tol_sec: float = 0.042,
+) -> np.ndarray:
+    """音程ジャンプなどのフレーム配列から離散ピークのみを1発音＝1スロット（滲みゼロ）へ写像する。"""
+    out = np.zeros(n_slots, dtype=np.float64)
+    if arr_frames.size < 4:
+        return out
+    spb = 60.0 / max(40.0, float(bpm))
+    pks, _ = find_peaks(arr_frames, height=min_height, distance=3)
+    for pk in pks:
+        t_pk = float(frame_times[int(pk)])
+        b_raw = (t_pk - offset_sec) / spb
+        si = int(round(b_raw * 4.0))
+        if 0 <= si < n_slots and abs(b_raw - si * 0.25) * spb <= snap_tol_sec:
+            val = float(np.clip(arr_frames[int(pk)], 0.0, 1.0))
+            if val > out[si]:
+                out[si] = val
+    return out
+
+
 def _band_local_flux(
     y_sig: np.ndarray,
     *,
@@ -439,7 +581,25 @@ def analyze_stems_saliency(
     voc_vad = np.clip(voc_lvl * (0.45 + 0.55 * tonality), 0.0, 1.0)
     voc_active_mask = (voc_vad >= 0.16) & (voc_rel >= 0.055)
 
-    # 3. パート別スペクトルフラックス（純粋ステムから直接アタック抽出）
+    # 3. パート別スペクトルフラックス（ドラム・ベース・ギター・リード）＋ v17 音響心理ボーカル専用解析
+    import sys as _sys
+    _sdir = str(Path(__file__).resolve().parent)
+    if _sdir not in _sys.path:
+        _sys.path.insert(0, _sdir)
+    import vocal_analyzer as _va
+
+    va_res = _va.analyze_vocal_transcription(
+        y_voc,
+        y_mix,
+        sr=sr,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        total_beats=total_beats,
+        hop_length=256,
+    )
+    va_slots = va_res["slot_arrays"]
+    va_frames = va_res.get("frame_arrays") or {}
+
     kick_flux, snare_flux, hat_flux = _band_local_flux(
         y_drm,
         sr=sr,
@@ -452,11 +612,6 @@ def analyze_stems_saliency(
     snare_flux = _align_len(snare_flux, n_frames) * drm_gate
     hat_flux = _align_len(hat_flux, n_frames) * drm_gate
     drm_attack = np.maximum(np.maximum(kick_flux, snare_flux), 0.65 * hat_flux)
-
-    (voc_flux_raw,) = _band_local_flux(
-        y_voc, sr=sr, hop_length=hop_length, fmin=160.0, fmax=4800.0, bands=[(180.0, 4600.0)]
-    )
-    voc_flux_raw = _align_len(voc_flux_raw, n_frames) * voc_gate
 
     (bas_flux_raw,) = _band_local_flux(
         y_bas, sr=sr, hop_length=hop_length, fmin=35.0, fmax=1600.0, bands=[(40.0, 1200.0)]
@@ -482,10 +637,13 @@ def analyze_stems_saliency(
     lead_lvl_eff = lead_lvl * np.where(gtr_dominant_frame, non_gtr_share * 0.72, 1.0)
     lead_attack = lead_flux_raw * np.where(gtr_dominant_frame, non_gtr_share * 0.78, 1.0)
 
-    # 4. ボーカル・リード・ベースの音程輪郭＆音程ジャンプ発音
-    voc_pitch, voc_pitch_jump = _extract_pitch_curve_and_jumps(
-        y_voc, sr=sr, hop_length=hop_length, fmin=95.0, fmax=1100.0, active_mask=voc_active_mask, n_frames=n_frames
-    )
+    # 4. リード・ベースの音程輪郭＆音程ジャンプ発音（ボーカルは v17 vocal_analyzer の高精度フレームを補間使用！）
+    if "ft" in va_frames and len(va_frames["ft"]) >= 2:
+        voc_pitch = np.interp(frame_times, va_frames["ft"], va_frames["pitch_norm"])
+        voc_lvl = np.interp(frame_times, va_frames["ft"], va_frames["loud_abs"])
+        voc_vad = np.interp(frame_times, va_frames["ft"], va_frames["voc_vad"])
+    else:
+        voc_pitch = np.zeros(n_frames, dtype=np.float64)
     bas_active_mask = (bas_lvl >= 0.18) & (bas_rel >= 0.06)
     bas_pitch, bas_pitch_jump = _extract_pitch_curve_and_jumps(
         y_bas, sr=sr, hop_length=hop_length, fmin=36.0, fmax=260.0, active_mask=bas_active_mask, n_frames=n_frames
@@ -495,8 +653,6 @@ def analyze_stems_saliency(
         y_lead, sr=sr, hop_length=hop_length, fmin=110.0, fmax=1400.0, active_mask=lead_active_mask, n_frames=n_frames
     )
 
-    # ボーカル実アタック = 語頭フラックス + 音程移動ジャンプ（スラー・レガートの音節切り替えも捕捉！）
-    voc_attack = np.clip(np.maximum(voc_flux_raw, 0.80 * voc_pitch_jump) * np.where(voc_vad >= 0.12, 1.0, 0.35), 0.0, 1.0)
     bas_attack = np.clip(np.maximum(bas_flux_raw, 0.68 * bas_pitch_jump), 0.0, 1.0)
     gtr_attack = np.clip(np.maximum(gtr_attack, np.where(gtr_dominant_frame, 0.62 * lead_pitch_jump, 0.0)), 0.0, 1.0)
     lead_attack = np.clip(np.maximum(lead_attack, 0.62 * lead_pitch_jump * np.where(gtr_dominant_frame, 0.6, 1.0)), 0.0, 1.0)
@@ -505,21 +661,10 @@ def analyze_stems_saliency(
     kick_rms_n = _norm_pct(_band_rms(y_drm, sr=sr, hop_length=hop_length, fmin=35.0, fmax=160.0, n_frames=n_frames), 96.0) * drm_gate
     snare_rms_n = _norm_pct(_band_rms(y_drm, sr=sr, hop_length=hop_length, fmin=240.0, fmax=3800.0, n_frames=n_frames), 96.0) * drm_gate
 
-    # 5. 16分スロット配列へのマッピング（ボーカルのみ子音先行を吸収する非対称スナップ窓を使用！）
+    # 5. 16分スロット配列へのマッピング（v18: 全パート「高分解能物理アタック → 1発音=1スロット滲みゼロ」統一！）
     n_slots = max(1, total_beats * 4)
-    half_w = min(0.052, max(0.026, spb * 0.14))
-    # ボーカル子音は母音の芯（拍頭）より約 25〜35ms 先行しやすい → 前寄りに広く、後ろは締めてジャスト拍へ寄せる
-    voc_pre_w = min(0.064, max(0.036, spb * 0.17))
-    voc_post_w = min(0.038, max(0.020, spb * 0.10))
 
-    def _w_max(arr: np.ndarray, t0: float, pre: float = half_w, post: float = half_w) -> float:
-        i0 = int(np.searchsorted(frame_times, t0 - pre, side="left"))
-        i1 = int(np.searchsorted(frame_times, t0 + post, side="right"))
-        if i1 <= i0 or i0 >= n_frames:
-            return 0.0
-        return float(np.max(arr[i0 : min(n_frames, i1)]))
-
-    def _w_mean(arr: np.ndarray, t0: float, pre: float = 0.055, post: float = 0.055) -> float:
+    def _w_mean(arr: np.ndarray, t0: float, pre: float = 0.045, post: float = 0.045) -> float:
         i0 = int(np.searchsorted(frame_times, t0 - pre, side="left"))
         i1 = int(np.searchsorted(frame_times, t0 + post, side="right"))
         if i1 <= i0 or i0 >= n_frames:
@@ -529,43 +674,134 @@ def analyze_stems_saliency(
     slot_lvl: dict[str, np.ndarray] = {p: np.zeros(n_slots, dtype=np.float64) for p in SALIENCY_PARTS}
     slot_rel: dict[str, np.ndarray] = {p: np.zeros(n_slots, dtype=np.float64) for p in SALIENCY_PARTS}
     slot_atk: dict[str, np.ndarray] = {p: np.zeros(n_slots, dtype=np.float64) for p in SALIENCY_PARTS}
-    slot_kick = np.zeros(n_slots, dtype=np.float64)
-    slot_snare = np.zeros(n_slots, dtype=np.float64)
-    slot_hat = np.zeros(n_slots, dtype=np.float64)
-    slot_voc_vad = np.zeros(n_slots, dtype=np.float64)
-    slot_voc_pitch = np.zeros(n_slots, dtype=np.float64)
+    slot_voc_vad = _align_len(va_slots["vad"], n_slots)
+    slot_voc_loud = _align_len(va_slots["loudness"], n_slots)
+    slot_voc_intensity = _align_len(va_slots["intensity"], n_slots)
+    slot_voc_sounding = va_slots["sounding"][:n_slots] if len(va_slots["sounding"]) >= n_slots else np.pad(va_slots["sounding"], (0, n_slots - len(va_slots["sounding"])), constant_values=False)
+    slot_voc_strong = va_slots["is_strong"][:n_slots] if len(va_slots["is_strong"]) >= n_slots else np.pad(va_slots["is_strong"], (0, n_slots - len(va_slots["is_strong"])), constant_values=False)
+    slot_voc_pitch = _align_len(va_slots["pitch"], n_slots)
     slot_lead_pitch = np.zeros(n_slots, dtype=np.float64)
     slot_bas_pitch = np.zeros(n_slots, dtype=np.float64)
     slot_gtr_share = np.zeros(n_slots, dtype=np.float64)
 
+    # (5a) ボーカル: v18 高分解能母音立ち上がり芯（滲み・消え際誤爆ゼロ）
+    slot_lvl["vocals"] = slot_voc_loud.copy()
+    slot_atk["vocals"] = _align_len(va_slots["onset"], n_slots)
+
+    # (5b) 楽器 4 パート: 高分解能 (hop=128 + RMS25%@hop=64) 離散アタック抽出 → 1物理アタック=1スロット滲みゼロ！
+    snap_tol = min(0.036, max(0.028, spb * 0.105))
+    slot_kick, slot_snare, slot_hat = _extract_discrete_band_attacks(
+        y_drm,
+        sr=sr,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        n_slots=n_slots,
+        fmin=30.0,
+        fmax=10500.0,
+        bands=[(35.0, 165.0), (240.0, 3400.0), (4000.0, 10500.0)],
+        mix_ref=mix_ref,
+        rel_floor=0.045,
+        rel_span=0.15,
+        min_height=0.20,
+        min_prom=0.095,
+        min_rms_ratio=1.28,
+        snap_tol_sec=snap_tol,
+    )
+    slot_atk["drums"] = np.maximum(np.maximum(slot_kick, slot_snare), 0.65 * slot_hat)
+
+    (bas_disc,) = _extract_discrete_band_attacks(
+        y_bas,
+        sr=sr,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        n_slots=n_slots,
+        fmin=35.0,
+        fmax=1600.0,
+        bands=[(40.0, 1200.0)],
+        mix_ref=mix_ref,
+        rel_floor=0.050,
+        rel_span=0.16,
+        min_height=0.26,
+        min_prom=0.125,
+        min_rms_ratio=1.26,
+        snap_tol_sec=snap_tol * 0.94,
+    )
+    (gtr_disc,) = _extract_discrete_band_attacks(
+        y_gtr,
+        sr=sr,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        n_slots=n_slots,
+        fmin=100.0,
+        fmax=5500.0,
+        bands=[(120.0, 5000.0)],
+        mix_ref=mix_ref,
+        rel_floor=0.050,
+        rel_span=0.15,
+        min_height=0.25,
+        min_prom=0.120,
+        min_rms_ratio=1.25,
+        snap_tol_sec=snap_tol * 0.94,
+    )
+    (lead_disc,) = _extract_discrete_band_attacks(
+        y_lead,
+        sr=sr,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        n_slots=n_slots,
+        fmin=110.0,
+        fmax=6800.0,
+        bands=[(140.0, 6200.0)],
+        mix_ref=mix_ref,
+        rel_floor=0.050,
+        rel_span=0.15,
+        min_height=0.25,
+        min_prom=0.120,
+        min_rms_ratio=1.25,
+        snap_tol_sec=snap_tol * 0.94,
+    )
+
+    bas_pj_disc = _map_discrete_frame_peaks_to_slots(
+        bas_pitch_jump, frame_times, bpm=bpm, offset_sec=offset_sec, n_slots=n_slots, min_height=0.30, snap_tol_sec=snap_tol
+    )
+    lead_pj_disc = _map_discrete_frame_peaks_to_slots(
+        lead_pitch_jump, frame_times, bpm=bpm, offset_sec=offset_sec, n_slots=n_slots, min_height=0.30, snap_tol_sec=snap_tol
+    )
+
     for si in range(n_slots):
         ts = offset_sec + (si * 0.25) * spb
-        slot_lvl["vocals"][si] = _w_mean(voc_lvl, ts, 0.045, 0.065)
-        slot_lvl["drums"][si] = _w_mean(drm_lvl, ts, 0.045, 0.045)
-        slot_lvl["guitar"][si] = _w_mean(gtr_lvl, ts, 0.045, 0.055)
-        slot_lvl["lead"][si] = _w_mean(lead_lvl_eff, ts, 0.045, 0.055)
-        slot_lvl["bass"][si] = _w_mean(bas_lvl, ts, 0.050, 0.050)
+        slot_lvl["drums"][si] = _w_mean(drm_lvl, ts, 0.040, 0.040)
+        slot_lvl["guitar"][si] = _w_mean(gtr_lvl, ts, 0.040, 0.045)
+        slot_lvl["lead"][si] = _w_mean(lead_lvl_eff, ts, 0.040, 0.045)
+        slot_lvl["bass"][si] = _w_mean(bas_lvl, ts, 0.045, 0.045)
 
-        slot_rel["vocals"][si] = _w_mean(voc_rel, ts, 0.045, 0.065)
-        slot_rel["drums"][si] = _w_mean(drm_rel, ts, 0.045, 0.045)
-        slot_rel["guitar"][si] = _w_mean(gtr_rel, ts, 0.045, 0.055)
-        slot_rel["lead"][si] = _w_mean(lead_rel, ts, 0.045, 0.055)
-        slot_rel["bass"][si] = _w_mean(bas_rel, ts, 0.050, 0.050)
+        slot_rel["vocals"][si] = _w_mean(voc_rel, ts, 0.032, 0.040)
+        slot_rel["drums"][si] = _w_mean(drm_rel, ts, 0.040, 0.040)
+        slot_rel["guitar"][si] = _w_mean(gtr_rel, ts, 0.040, 0.045)
+        slot_rel["lead"][si] = _w_mean(lead_rel, ts, 0.040, 0.045)
+        slot_rel["bass"][si] = _w_mean(bas_rel, ts, 0.045, 0.045)
 
-        slot_atk["vocals"][si] = _w_max(voc_attack, ts, voc_pre_w, voc_post_w)
-        slot_atk["drums"][si] = _w_max(drm_attack, ts, half_w, half_w)
-        slot_atk["guitar"][si] = _w_max(gtr_attack, ts, half_w, half_w)
-        slot_atk["lead"][si] = _w_max(lead_attack, ts, half_w, half_w)
-        slot_atk["bass"][si] = _w_max(bas_attack, ts, half_w, half_w)
+        slot_lead_pitch[si] = _w_mean(lead_pitch, ts, 0.040, 0.045)
+        slot_bas_pitch[si] = _w_mean(bas_pitch, ts, 0.045, 0.045)
+        slot_gtr_share[si] = _w_mean(gtr_share, ts, 0.040, 0.045)
 
-        slot_kick[si] = _w_max(kick_flux, ts, half_w, half_w)
-        slot_snare[si] = _w_max(snare_flux, ts, half_w, half_w)
-        slot_hat[si] = _w_max(hat_flux, ts, half_w, half_w)
-        slot_voc_vad[si] = _w_mean(voc_vad, ts, 0.045, 0.065)
-        slot_voc_pitch[si] = _w_mean(voc_pitch, ts, 0.045, 0.065)
-        slot_lead_pitch[si] = _w_mean(lead_pitch, ts, 0.045, 0.065)
-        slot_bas_pitch[si] = _w_mean(bas_pitch, ts, 0.050, 0.050)
-        slot_gtr_share[si] = _w_mean(gtr_share, ts, 0.045, 0.055)
+    gtr_dom_slot = (slot_gtr_share >= 0.40) & (slot_rel["guitar"] >= 0.065)
+    non_gtr_slot = np.clip(1.0 - slot_gtr_share * 0.90, 0.15, 1.0)
+    gtr_comb = np.where(gtr_dom_slot, np.maximum(gtr_disc, 0.82 * lead_disc), gtr_disc)
+    lead_comb = lead_disc * np.where(gtr_dom_slot, non_gtr_slot * 0.78, 1.0)
+
+    slot_atk["bass"] = np.clip(np.maximum(bas_disc, 0.68 * bas_pj_disc), 0.0, 1.0)
+    slot_atk["guitar"] = np.clip(np.maximum(gtr_comb, np.where(gtr_dom_slot, 0.62 * lead_pj_disc, 0.0)), 0.0, 1.0)
+    slot_atk["lead"] = np.clip(np.maximum(lead_comb, 0.62 * lead_pj_disc * np.where(gtr_dom_slot, 0.6, 1.0)), 0.0, 1.0)
+
+    # ★ v18: このスロットに本当にいずれかのステムの物理アタックが存在するかの真偽フラグ（空振り根絶の核！）
+    slot_has_real_attack = (
+        (slot_atk["vocals"] >= 0.22)
+        | (slot_atk["drums"] >= 0.26)
+        | (slot_atk["guitar"] >= 0.32)
+        | (slot_atk["lead"] >= 0.32)
+        | (slot_atk["bass"] >= 0.36)
+    )
 
     # 6. ボーカルおよびギター/リードの連続ロングトーン（サステイン拍数）計測
     def _compute_sustain_beats(active_arr: np.ndarray, atk_arr: np.ndarray, act_th: float, reatk_th: float) -> np.ndarray:
@@ -585,35 +821,15 @@ def analyze_stems_saliency(
                 sus[i] = dur_b
         return sus
 
-    voc_sustain_b = _compute_sustain_beats(slot_voc_vad, slot_atk["vocals"], act_th=0.22, reatk_th=0.44)
+    voc_sustain_b = _align_len(va_slots["sustain_beats"], n_slots)
     gtr_sustain_b = _compute_sustain_beats(slot_lvl["guitar"], slot_atk["guitar"], act_th=0.26, reatk_th=0.46)
     lead_sustain_b = _compute_sustain_beats(slot_lvl["lead"], slot_atk["lead"], act_th=0.26, reatk_th=0.46)
 
-    # ボーカル・ロングトーンの非重複スパン一覧（レール配置へ直接参照可能！）
-    vocal_sustain_spans: list[dict[str, Any]] = []
-    si_cur = 0
-    while si_cur < n_slots:
-        if voc_sustain_b[si_cur] >= 1.0 and (slot_atk["vocals"][si_cur] >= 0.18 or si_cur == 0 or slot_voc_vad[si_cur - 1] < 0.18):
-            dur_b = float(voc_sustain_b[si_cur])
-            span_slots = max(4, int(round(dur_b * 4.0)))
-            end_si = min(n_slots - 1, si_cur + span_slots)
-            p_slice = slot_voc_pitch[si_cur : end_si + 1]
-            # 輪郭を 3〜5 点に要約
-            contour_idx = np.linspace(0, max(0, len(p_slice) - 1), min(5, max(2, len(p_slice)))).astype(int)
-            vocal_sustain_spans.append(
-                {
-                    "start_beat": round(si_cur * 0.25, 3),
-                    "end_beat": round(end_si * 0.25, 3),
-                    "duration_beats": round((end_si - si_cur) * 0.25, 3),
-                    "strength": round(float(np.mean(slot_voc_vad[si_cur : end_si + 1])), 3),
-                    "pitch_start": round(float(p_slice[0]), 3) if len(p_slice) else 0.0,
-                    "pitch_end": round(float(p_slice[-1]), 3) if len(p_slice) else 0.0,
-                    "pitch_contour": [round(float(p_slice[k]), 3) for k in contour_idx] if len(p_slice) else [0.0, 0.0],
-                }
-            )
-            si_cur = end_si
-        else:
-            si_cur += 1
+    # ボーカル・ロングトーン＆音節楽譜（v17 vocal_analyzer の正確な伸び長・音節データを直結！）
+    vocal_sustain_spans: list[dict[str, Any]] = list(va_res["vocal_sustain_spans"])
+    vocal_notes: list[dict[str, Any]] = list(va_res["vocal_notes"])
+    vocal_phrases: list[dict[str, Any]] = list(va_res["vocal_phrases"])
+    vocal_summary: dict[str, Any] = dict(va_res["vocal_summary"])
 
     # 7. Layer 1: 4拍フレーズ（1小節）単位の「主役度（Musical Saliency）」＋ヒステリシス判定
     song_mean = {p: float(np.mean(slot_lvl[p])) for p in SALIENCY_PARTS}
@@ -733,12 +949,13 @@ def analyze_stems_saliency(
             float(slot_atk["bass"][si]),
             upper_atk,
         ]
-        strong_cnt = sum(1 for v in sys_atks if v >= 0.42)
-        is_unison = bool(strong_cnt >= 2 and max(sys_atks) >= 0.50)
+        strong_cnt = sum(1 for v in sys_atks if v >= 0.46)
+        is_unison = bool(strong_cnt >= 2 and max(sys_atks) >= 0.54)
 
         voc_a = float(slot_atk["vocals"][si])
         voc_sus = float(voc_sustain_b[si])
-        voc_act = bool(slot_voc_vad[si] >= 0.18)
+        voc_act = bool(slot_voc_sounding[si])
+        voc_int = float(slot_voc_intensity[si])
 
         # スロット単位のパート別スコア
         part_sc: dict[str, float] = {}
@@ -751,17 +968,17 @@ def analyze_stems_saliency(
                 base *= 1.15
             part_sc[p] = base
 
-        # 瞬間オーバーライド規則:
-        # 1) ボーカルの明瞭な語頭発音・ロングトーン開始は最優先でボーカル主役（歌の食い・入りを逃さない！）
-        if voc_a >= 0.28 or (voc_sus >= 1.0 and voc_a >= 0.16):
+        # 瞬間オーバーライド規則 (v17 滲みゼロ音節ベース):
+        # 1) 本物のボーカル音節発音（voc_a >= 0.22）は最優先でボーカル主役（歌の食い・入り・強弱を忠実に捕捉！）
+        if voc_a >= 0.22:
             dom = "vocals"
-            sal_v = max(part_sc["vocals"], 0.78 * voc_a + 0.22 * float(slot_voc_vad[si]) + (0.14 if voc_sus >= 1.0 else 0.0))
+            sal_v = max(part_sc["vocals"], 0.62 * voc_a + 0.38 * voc_int + (0.10 if voc_sus >= 1.0 else 0.0))
         # 2) 全員のキメ（複数パート同時強アタック）
         elif is_unison:
             dom = "unison"
             sal_v = min(1.0, max(sys_atks) * 0.92 + 0.12)
-        # 3) ボーカル主役フレーズだが「歌の隙間（発音なし＆無声）」→ 裏で強い楽器アタック（ドラムフィル/ギター/ベース）に瞬間バトンタッチ！
-        elif prim == "vocals" and (not voc_act) and voc_a < 0.16:
+        # 3) ボーカル主役フレーズだが「歌の隙間（発音なし＆息継ぎ無音）」→ 裏で強い楽器アタック（ドラムフィル/ギター/ベース）に瞬間バトンタッチ！
+        elif prim == "vocals" and (not voc_act):
             inst_best = max(("drums", "guitar", "lead", "bass"), key=lambda p: part_sc[p])
             dom = inst_best
             sal_v = max(part_sc[inst_best], float(slot_atk[inst_best][si]) * 0.85)
@@ -849,6 +1066,9 @@ def analyze_stems_saliency(
         "phrase_focus": phrase_focus,
         "salient_events": salient_events,
         "vocal_sustain_spans": vocal_sustain_spans,
+        "vocal_notes": vocal_notes,
+        "vocal_phrases": vocal_phrases,
+        "vocal_summary": vocal_summary,
         # analyze_audio.py の beat_features / sub_events 高精度化用スロット・フレーム配列
         "slot_arrays": {
             "lvl": slot_lvl,
@@ -857,6 +1077,10 @@ def analyze_stems_saliency(
             "snare": slot_snare,
             "hat": slot_hat,
             "voc_vad": slot_voc_vad,
+            "voc_loud": slot_voc_loud,
+            "voc_intensity": slot_voc_intensity,
+            "voc_sounding": slot_voc_sounding,
+            "voc_strong": slot_voc_strong,
             "voc_pitch": slot_voc_pitch,
             "lead_pitch": slot_lead_pitch,
             "dominant_stem": slot_dominant_stem,
@@ -864,6 +1088,7 @@ def analyze_stems_saliency(
             "sustain_beats": slot_sustain_out,
             "pitch": slot_pitch_out,
             "is_unison": slot_is_unison,
+            "has_real_attack": slot_has_real_attack,
         },
         "frame_arrays": {
             "voc_lvl": voc_lvl,
@@ -901,6 +1126,9 @@ def build_saliency_from_beat_features(
             "phrase_focus": [],
             "salient_events": [],
             "vocal_sustain_spans": [],
+            "vocal_notes": [],
+            "vocal_phrases": [],
+            "vocal_summary": {"mode": "hpss_fallback", "note_count": 0, "phrase_count": 0, "longtone_count": 0},
         }
 
     bf_map = {int(bf["beat"]): bf for bf in beat_features}
@@ -1068,4 +1296,7 @@ def build_saliency_from_beat_features(
         "phrase_focus": phrase_focus,
         "salient_events": salient_events,
         "vocal_sustain_spans": vocal_sustain_spans,
+        "vocal_notes": [],
+        "vocal_phrases": [],
+        "vocal_summary": {"mode": "hpss_fallback", "note_count": 0, "phrase_count": 0, "longtone_count": len(vocal_sustain_spans)},
     }

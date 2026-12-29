@@ -1,14 +1,15 @@
-"""6ステム音源分離・主役度(Saliency) × 13種編曲技法 × InfernoSaber × AIST++ プロダンサー 3D モーション
-× Synth Riders 王道パターン語彙による v14 主役イベント駆動・ボーカル重視・ライン主軸 4 色ダンス譜面生成エンジン。
+"""6ステム音源分離・主役度(Saliency) × v17 音響心理ボーカル音節・P-center・声量楽譜解析
+× 13種編曲技法 × InfernoSaber × AIST++ プロダンサー 3D モーション
+× Synth Riders v17 ボーカル音節楽譜駆動・強弱ダイナミクス連動・曲終端専用フィニッシュ
+（Vocal-Transcription & Syllable-Driven Choreography × Ending-Craft）4 色ダンス譜面生成エンジン。
 
-v14 追加の核心（Focus-Driven Timing & Vocal-First Choreography）:
-  - analyze_audio.py の 6 ステム分離（htdemucs_6s + 上モノ統合）による `phrase_focus` / `salient_events` /
-    `vocal_sustain_spans` を直接駆動源とし、「今もっとも目立つパート（ボーカル／ドラム／ギター／リード／ベース）」
-    の実発音タイミング・シンコペーション・ロングトーン長・ピッチ輪郭に合わせて打点とレールを組み立てる。
-  - ボーカル有声区間では歌の語頭・食い（シンコペーション）・ロングトーン（実長スナップ＆ピッチ連動レール）を最優先し、
-    息継ぎ・イントロ・間奏ではドラムフィル・ギターリフ・ベース跳ね（低重心グルーヴ）へ自然にフォーカスを切り替える。
-  - 複数パート同時強アタック（ユニゾンキメ）は両手同時インパクトで強調し、旧形式 analysis.json に対しても
-    オンザフライ互換フォールバックで動作する。
+v17 の核心:
+  - ボーカル主役区間では 4 拍固定テンプレート＆穴埋めを廃止し、`vocal_analyzer.py` が抽出した
+    P-center 補正済みボーカル音節楽譜（`vocal_notes`：開始拍・実伸び長・知覚声量・音程・フレーズ境界）を
+    タイムラインの絶対的な背骨として直接譜面化する。
+  - 歌い出しジャスト打点・伸び長ジャストレール・真の声量（Loudness/Intensity）に連動した
+    弱拍コンパクト片手刻み vs 強拍大空間決めポーズ＆対角スラッシュ・息継ぎ休符の明確な「間」を実現。
+  - インスト区間・間奏・アウトロは 6 ステム楽器主役駆動＋13 種編曲演出＋ending_profile 専用フィニッシュで締める。
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from scipy.ndimage import gaussian_filter1d
 from synth_mapping_helper import rails as smh_rails
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analyze_audio import analyze_ending_profile
 from dance_diffusion import DanceFlowDiT, MusicGenreStyleNet
 from inferno_audio import InfernoSaberExtractor
 from playability_repair import (
@@ -40,20 +42,20 @@ from stem_saliency import build_saliency_from_beat_features
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CKPT = REPO_ROOT / "models" / "aist_dance_dit.pt"
 
-# 難易度別 v14 プロファイル（ダイナミック大弧ライン・難易度別テンポ点階段・厳選壁・アクセントクロス）
+# 難易度別 v15 プロファイル（点線レール廃止・明確な間×大空間決めポーズ・対角スラッシュ・左右独立・厳選壁）
 DIFF_PROFILES: dict[str, dict[str, Any]] = {
     "Normal": {
         "level": 1,
-        "target_nps": 2.15,
-        "space_scale": 1.32,
+        "target_nps": 2.00,
+        "space_scale": 1.34,
         "sway_target_std": 2.25,
         "head_y_scale": 1.55,
         "allow_cross": False,
         "allow_16th": False,
         "allow_center_wall": False,
-        "min_same_hand_sec": 0.30,
-        "min_any_sec": 0.28,
-        "max_speed_sq_s": 17.5,
+        "min_same_hand_sec": 0.31,
+        "min_any_sec": 0.30,
+        "max_speed_sq_s": 18.0,
         "wall_min_gap_sec": 5.4,
         "wall_lr_flip_sec": 6.2,
         "wall_crouch_gap_sec": 5.6,
@@ -67,71 +69,71 @@ DIFF_PROFILES: dict[str, dict[str, Any]] = {
     },
     "Hard": {
         "level": 2,
-        "target_nps": 3.45,
-        "space_scale": 1.46,
-        "sway_target_std": 2.80,
-        "head_y_scale": 1.55,
+        "target_nps": 3.00,
+        "space_scale": 1.48,
+        "sway_target_std": 2.85,
+        "head_y_scale": 1.60,
         "allow_cross": True,
         "allow_16th": False,
         "allow_center_wall": False,
-        "min_same_hand_sec": 0.165,
-        "min_any_sec": 0.195,
-        "max_speed_sq_s": 24.5,
+        "min_same_hand_sec": 0.21,
+        "min_any_sec": 0.20,
+        "max_speed_sq_s": 25.0,
         "wall_min_gap_sec": 4.5,
         "wall_lr_flip_sec": 5.3,
         "wall_crouch_gap_sec": 5.0,
         "max_walls_per_min": 7.6,
         "rail_plot_step_beats": 2.0,
         "rail_plot_hot_step_beats": 1.0,
-        "stream_target_bursts": 5,
-        "stream_hits": 7,
+        "stream_target_bursts": 6,
+        "stream_hits": 4,
         "cross_accent_budget": 7,
         "special_phrase_ratio": 0.18,
     },
     "Expert": {
         "level": 3,
-        "target_nps": 4.75,
-        "space_scale": 1.55,
-        "sway_target_std": 5.15,
-        "head_y_scale": 1.92,
+        "target_nps": 4.10,
+        "space_scale": 1.58,
+        "sway_target_std": 5.20,
+        "head_y_scale": 1.98,
         "allow_cross": True,
         "allow_16th": True,
         "allow_center_wall": True,
-        "min_same_hand_sec": 0.148,
-        "min_any_sec": 0.125,
-        "max_speed_sq_s": 32.0,
+        "min_same_hand_sec": 0.162,
+        "min_any_sec": 0.155,
+        "max_speed_sq_s": 34.0,
         "wall_min_gap_sec": 3.7,
         "wall_lr_flip_sec": 4.6,
         "wall_crouch_gap_sec": 4.8,
         "max_walls_per_min": 9.4,
         "rail_plot_step_beats": 1.0,
         "rail_plot_hot_step_beats": 1.0,
-        "stream_target_bursts": 7,
-        "stream_hits": 8,
-        "cross_accent_budget": 9,
+        "stream_target_bursts": 14,
+        "stream_hits": 5,
+        "cross_accent_budget": 13,
         "special_phrase_ratio": 0.18,
     },
     "Master": {
         "level": 4,
-        "target_nps": 6.60,
-        "space_scale": 1.66,
+        "target_nps": 5.30,
+        "space_scale": 1.68,
         "sway_target_std": 6.85,
-        "head_y_scale": 3.28,
+        "head_y_scale": 3.30,
         "allow_cross": True,
         "allow_16th": True,
         "allow_center_wall": True,
-        "min_same_hand_sec": 0.122,
-        "min_any_sec": 0.080,
-        "max_speed_sq_s": 44.5,
+        "min_same_hand_sec": 0.16,
+        "min_any_sec": 0.145,
+        "max_speed_sq_s": 46.0,
         "wall_min_gap_sec": 3.2,
         "wall_lr_flip_sec": 4.2,
         "wall_crouch_gap_sec": 4.8,
         "max_walls_per_min": 11.2,
         "rail_plot_step_beats": 1.0,
-        "rail_plot_hot_step_beats": 0.5,
-        "stream_target_bursts": 15,
-        "stream_hits": 11,
-        "cross_accent_budget": 8,
+        "rail_plot_hot_step_beats": 1.0,
+        "stream_target_bursts": 16,
+        "stream_hits": 6,
+        "cross_accent_budget": 14,
         "special_phrase_ratio": 0.19,
     },
 }
@@ -352,6 +354,10 @@ def _extract_unwrapped_body_groove(
     sub_mel = np.zeros(T, dtype=np.float32)
     sub_pitch = np.zeros(T, dtype=np.float32)
     sub_voc = np.zeros(T, dtype=np.float32)
+    sub_voc_loud = np.zeros(T, dtype=np.float32)
+    sub_voc_int = np.zeros(T, dtype=np.float32)
+    sub_voc_sounding = np.zeros(T, dtype=bool)
+    sub_voc_strong = np.zeros(T, dtype=bool)
     sub_drm = np.zeros(T, dtype=np.float32)
     sub_gtr = np.zeros(T, dtype=np.float32)
     sub_lead = np.zeros(T, dtype=np.float32)
@@ -359,6 +365,7 @@ def _extract_unwrapped_body_groove(
     sub_salience = np.zeros(T, dtype=np.float32)
     sub_sustain_b = np.zeros(T, dtype=np.float32)
     sub_unison = np.zeros(T, dtype=bool)
+    sub_real_atk = np.zeros(T, dtype=bool)
     sub_syncop = np.zeros(T, dtype=bool)
     sub_voc_active = np.zeros(T, dtype=bool)
     sub_dom_stem: list[str] = ["drums"] * T
@@ -394,6 +401,10 @@ def _extract_unwrapped_body_groove(
                 sub_mel[i] = float(se.get("melody", 0.0))
                 sub_pitch[i] = float(se.get("pitch", 0.0))
                 sub_voc[i] = float(se.get("vocal", sub_mel[i] if sub_voc_active[i] else 0.0))
+                sub_voc_loud[i] = float(se.get("vocal_loudness", sub_voc[i]))
+                sub_voc_int[i] = float(se.get("vocal_intensity", sub_voc[i]))
+                sub_voc_sounding[i] = bool(se.get("vocal_sounding", sub_voc_active[i]))
+                sub_voc_strong[i] = bool(se.get("vocal_is_strong", sub_voc[i] >= 0.72))
                 sub_drm[i] = float(se.get("drums", max(sub_kick[i], sub_snare[i])))
                 sub_gtr[i] = float(se.get("guitar", 0.0))
                 sub_lead[i] = float(se.get("lead", sub_mel[i] * 0.7))
@@ -406,6 +417,17 @@ def _extract_unwrapped_body_groove(
                     sub_dom_stem[i] = str(se.get("dominant_stem", "drums"))
                 if se.get("is_unison"):
                     sub_unison[i] = True
+                if "has_real_attack" in se:
+                    sub_real_atk[i] = bool(se.get("has_real_attack", False))
+                else:
+                    sub_real_atk[i] = bool(
+                        sub_voc[i] >= 0.22
+                        or sub_drm[i] >= 0.28
+                        or sub_gtr[i] >= 0.34
+                        or sub_lead[i] >= 0.34
+                        or sub_bas[i] >= 0.38
+                        or sub_str[i] >= 0.35
+                    )
 
         ev = sal_by_slot.get(i)
         if ev is not None:
@@ -460,6 +482,10 @@ def _extract_unwrapped_body_groove(
         "sub_pitch": sub_pitch,
         "pitch_smooth": pitch_smooth.astype(np.float32),
         "sub_voc": sub_voc,
+        "sub_voc_loud": sub_voc_loud,
+        "sub_voc_int": sub_voc_int,
+        "sub_voc_sounding": sub_voc_sounding,
+        "sub_voc_strong": sub_voc_strong,
         "sub_drm": sub_drm,
         "sub_gtr": sub_gtr,
         "sub_lead": sub_lead,
@@ -467,11 +493,15 @@ def _extract_unwrapped_body_groove(
         "sub_salience": sub_salience,
         "sub_sustain_b": sub_sustain_b,
         "sub_unison": sub_unison,
+        "sub_real_atk": sub_real_atk,
         "sub_syncop": sub_syncop,
         "sub_voc_active": sub_voc_active,
         "sub_dom_stem": sub_dom_stem,
         "phrase_focus_by_bar": phrase_focus_by_bar,
         "vocal_sustain_spans": vocal_sustain_spans or [],
+        "vocal_notes": list(analysis_data.get("vocal_notes") or []),
+        "vocal_phrases": list(analysis_data.get("vocal_phrases") or []),
+        "vocal_summary": dict(analysis_data.get("vocal_summary") or {}),
         "stem_mode": stem_mode,
         "energy": beat_energy,
         "sustain": beat_sustain,
@@ -670,6 +700,101 @@ def _extract_realistic_walls(
     return walls
 
 
+def _enforce_no_dotted_rails(
+    notes: list[dict[str, Any]],
+    *,
+    spb: float,
+    lvl: int,
+    sub_salience: np.ndarray,
+    sub_unison: np.ndarray,
+    sub_voc: np.ndarray | None = None,
+) -> list[dict[str, Any]]:
+    """v16 点線レール防止ハードガード：
+    歌の自然な 2〜3 音語感刻みと本命ボーカル強拍・専用フィニッシュ(_ending_lock)を保護しつつ、
+    フレーズ境界を跨いで偶然発生した長尺連拍ドット塊（<=0.225s間隔で 5 拍以上連続）の中間弱拍だけを
+    外科的に間引いて明確な「間（ブレス）」を作り出す。
+    """
+    max_run_allowed = {1: 3, 2: 4, 3: 5, 4: 6}.get(lvl, 5)
+    max_share_allowed = {1: 0.0, 2: 5.5, 3: 10.5, 4: 15.0}.get(lvl, 10.5)
+    T = len(sub_salience)
+
+    for _round in range(6):
+        notes.sort(key=lambda n: (float(n["beat"]), 0 if n["type"] == "right" else 1))
+        # 非プロット通常ドットの拍グループを構築（1/24拍=lcm(4,6,8)で16分/3連/32分を完全区別！）
+        beat_to_idxs: dict[float, list[int]] = {}
+        for idx_n, n in enumerate(notes):
+            if ("rail" in n) or n.get("_is_rail_plot"):
+                continue
+            bk = round(float(n["beat"]) * 24.0) / 24.0
+            beat_to_idxs.setdefault(bk, []).append(idx_n)
+        dot_beats = sorted(beat_to_idxs.keys())
+        if len(dot_beats) < 5:
+            break
+
+        runs: list[list[float]] = []
+        cur: list[float] = [dot_beats[0]]
+        for bn in dot_beats[1:]:
+            if (bn - cur[-1]) * spb <= 0.225:
+                cur.append(bn)
+            else:
+                if len(cur) >= 5:
+                    runs.append(cur)
+                cur = [bn]
+        if len(cur) >= 5:
+            runs.append(cur)
+
+        if not runs:
+            break
+
+        total_dense_notes = sum(len(beat_to_idxs[b]) for r in runs for b in r)
+        share_pct = 100.0 * total_dense_notes / max(1, len(notes))
+        worst_len = max(len(r) for r in runs)
+        if worst_len <= max_run_allowed and share_pct <= max_share_allowed:
+            break
+
+        drop_idxs: set[int] = set()
+        # 長さ超過の塊を優先分断し、さらに全体占有率が上限超えなら最も長い塊から順に分断する
+        runs_sorted = sorted(runs, key=lambda r: len(r), reverse=True)
+        for r in runs_sorted:
+            need_split = (len(r) > max_run_allowed) or (share_pct > max_share_allowed)
+            if not need_split:
+                continue
+            # 両端(始点・終点)と専用フィニッシュ(_ending_lock)を保護し、中間スロットの最も弱い拍を1つ間引く
+            mid_cands: list[tuple[float, float]] = []
+            for pos_i in range(1, len(r) - 1):
+                bk = r[pos_i]
+                idxs_here = beat_to_idxs[bk]
+                if any(notes[ii].get("_ending_lock") for ii in idxs_here):
+                    continue
+                # 緑・黄スペシャルや意図クロスは極力保護
+                if any(notes[ii]["type"] in ("single", "both") or notes[ii].get("_cross") for ii in idxs_here):
+                    pen = 1.5
+                else:
+                    pen = 0.0
+                # 塊の中央に近いほど1打抜きで綺麗に二分割できるため優遇
+                center_bias = abs(pos_i - 0.5 * (len(r) - 1)) / max(1.0, len(r) * 0.5)
+                ti = int(np.clip(round(bk * 4.0), 0, T - 1))
+                is_int = 0.30 if abs(bk - round(bk)) < 0.02 else 0.0
+                uni_b = 0.35 if bool(sub_unison[ti]) else 0.0
+                voc_b = 0.85 * float(sub_voc[ti]) if sub_voc is not None else 0.0
+                keep_score = float(sub_salience[ti]) + voc_b + is_int + uni_b + pen + 0.16 * center_bias
+                mid_cands.append((keep_score, bk))
+            if not mid_cands:
+                continue
+            mid_cands.sort(key=lambda x: x[0])
+            _, drop_b = mid_cands[0]
+            for ii in beat_to_idxs[drop_b]:
+                drop_idxs.add(ii)
+            total_dense_notes -= len(beat_to_idxs[drop_b])
+            share_pct = 100.0 * total_dense_notes / max(1, len(notes))
+
+        if not drop_idxs:
+            break
+        notes = [n for idx_n, n in enumerate(notes) if idx_n not in drop_idxs]
+
+    return notes
+
+
 def _smooth_v12_flow_arcs(
     notes: list[dict[str, Any]],
     walls: list[dict[str, Any]],
@@ -695,7 +820,7 @@ def _smooth_v12_flow_arcs(
             rot_sgn = 1.0 if hand in ("right", "single") else -1.0
             for i in range(1, len(seq)):
                 n0, n1 = seq[i - 1], seq[i]
-                if "rail" in n1 or n1.get("_cross"):
+                if "rail" in n1 or n1.get("_cross") or n1.get("_ending_lock"):
                     continue
                 t0 = float(n0["rail"][-1][2]) * spb if "rail" in n0 else float(n0["beat"]) * spb
                 x0 = float(n0["rail"][-1][0]) if "rail" in n0 else float(n0["x"])
@@ -758,9 +883,14 @@ def _smooth_v12_flow_arcs(
                         if n2_has_rail and r2l >= 0.45:
                             cos_r2 = max(-1.0, min(1.0, (vx2 * r2x + vy2 * r2y) / (l2 * r2l)))
                             ang_r2 = math.degrees(math.acos(cos_r2))
-                is_yvib = (dt1 <= 0.48) and (abs(vy_p) >= 1.60 and abs(vy_c) >= 1.60) and (vy_p * vy_c < 0)
-                min_d_here = min(min_step, max_v * dt1 * 0.78)
-                ang_lim_s = 100.0 if max_v <= 18.5 else (106.0 if max_v <= 25.0 else 112.0)
+                is_yvib = (dt1 <= 0.50) and (abs(vy_p) >= 1.45 and abs(vy_c) >= 1.45) and (vy_p * vy_c < 0)
+                is_soft_n1 = float(n1.get("_vocal_dyn", 1.0)) < 0.44
+                min_d_here = min(1.55 if is_soft_n1 else min_step, max_v * dt1 * 0.78)
+                ang_lim_s = 96.0 if max_v <= 21.5 else (102.0 if max_v <= 29.0 else 108.0)
+                if is_soft_n1 and ang <= ang_lim_s and ang_out <= ang_lim_s and ang_r2 <= ang_lim_s and not is_yvib and lc >= 1.45:
+                    continue  # 弱拍のコンパクト語感刻みを保護（折り返しがない限り引き伸ばさない！）
+                if n1.get("_pose_lock") and ang <= ang_lim_s and ang_out <= ang_lim_s and ang_r2 <= ang_lim_s and not is_yvib:
+                    continue
                 # 合法な滑らか大振りドットは絶対に縮めず保持し、真の急折り返し (>ang_lim_s) だけ修正！
                 if ang <= ang_lim_s and ang_out <= ang_lim_s and ang_r2 <= ang_lim_s and not is_yvib and lc >= min_d_here:
                     continue
@@ -771,14 +901,14 @@ def _smooth_v12_flow_arcs(
                 cand_pts: list[tuple[float, float]] = []
                 for td in (52.0, 68.0, 38.0, -52.0, -68.0, 84.0, -84.0, 96.0, -96.0):
                     a_c = base_a + rot_sgn * math.radians(td)
-                    cand_pts.append((x0 + target_d * math.cos(a_c), y0 + float(np.clip(target_d * math.sin(a_c) * 0.55, -1.75, 1.75))))
+                    cand_pts.append((x0 + target_d * math.cos(a_c), y0 + float(np.clip(target_d * math.sin(a_c) * 0.85, -2.45, 2.45))))
                 if has_n2:
                     mx, my = 0.5 * (x0 + x2), 0.5 * (y0 + y2)
                     dx02, dy02 = x2 - x0, y2 - y0
                     l02 = max(0.3, math.hypot(dx02, dy02))
                     pxn, pyn = -dy02 / l02, dx02 / l02
                     for s_off in (1.95, -1.95, 2.75, -2.75):
-                        cand_pts.append((mx + pxn * s_off, my + float(np.clip(pyn * s_off * 0.55, -1.65, 1.65))))
+                        cand_pts.append((mx + pxn * s_off, my + float(np.clip(pyn * s_off * 0.80, -2.25, 2.25))))
                 for strict_mode in (True, False):
                     for tx, ty in cand_pts:
                         sp_x = float(np.clip(float(bx[bi]) * 0.88, -1.95, 1.95))
@@ -803,8 +933,6 @@ def _smooth_v12_flow_arcs(
                             continue  # 117ms等の短間隔同手ペアを近接重複(<1.25sq)へ絶対縮めない！
                         if nl < min_nl or (nl / dt1) > max_v * 0.90:
                             continue
-                        if dt1 <= 0.48 and abs(ndy) >= 1.92:
-                            continue
                         nang = math.degrees(math.acos(max(-1.0, min(1.0, (vx_p * ndx + vy_p * ndy) / (lp * nl)))))
                         if nang > ((108.0 if max_v <= 18.5 else 114.0) if strict_mode else (115.0 if max_v <= 18.5 else 120.0)):
                             continue
@@ -818,7 +946,7 @@ def _smooth_v12_flow_arcs(
                                 continue
                             if dt2 < 0.160 and ol < 1.85:
                                 continue  # 117ms等の短間隔同手ペアの次側も近接重複へ絶対縮めない！
-                            if dt2 <= 0.48 and abs(oy) >= 1.92:
+                            if dt2 <= 0.48 and abs(ndy) >= 1.65 and abs(oy) >= 1.65 and (ndy * oy < 0):
                                 continue
                             if ol >= 0.45:
                                 nang_o = math.degrees(math.acos(max(-1.0, min(1.0, (ndx * ox + ndy * oy) / (nl * ol)))))
@@ -875,10 +1003,24 @@ def _decode_difficulty_v12(
         float(sections[-1]["beat_end"]) if sections else 0.0,
         float(beat_feats[-1]["beat"]) if beat_feats else 0.0,
     )
-    tail_margin_sec = 1.60 if outro_intensity == "high" else 2.1
-    end_by_dur = max_beat_valid - max(3.5, math.ceil(tail_margin_sec / spb))
-    end_beat = min(end_by_dur, active_end_b - 2.0) if active_end_b > 32.0 else end_by_dur
-    end_beat = max(16.0, end_beat)
+    # v16: 曲の終わり方プロファイル (ending_profile) に基づき通常ループ終端と専用フィニッシュ区間を厳密分離！
+    ending_profile = analysis_data.get("ending_profile")
+    if not ending_profile:
+        offset_s_ep = float(analysis_data.get("offset_ms", 0.0)) / 1000.0
+        last_snd_ep = float(analysis_data.get("last_sound_sec", analysis_data.get("duration_sec", 0.0)))
+        ending_profile = analyze_ending_profile(beat_feats, sections, bpm, offset_s_ep, last_snd_ep)
+    ending_type = str(ending_profile.get("type", "hard_stop"))
+    finish_start_beat = float(ending_profile.get("finish_start_beat", max(16.0, active_end_b - 4.0)))
+    finish_end_beat = float(ending_profile.get("finish_end_beat", finish_start_beat))
+    fade_start_beat = float(ending_profile.get("fade_start_beat", finish_start_beat))
+    safe_abs_end = min(max_beat_valid - 0.5, active_end_b - 0.5) if active_end_b > 32.0 else (max_beat_valid - 2.0)
+    finish_end_beat = min(finish_end_beat, safe_abs_end)
+    finish_start_beat = min(finish_start_beat, finish_end_beat)
+    if ending_type in ("power_sustain", "fade_out") and (finish_end_beat - finish_start_beat) < 2.0:
+        finish_start_beat = max(16.0, finish_end_beat - 2.5)
+
+    # 通常フレーズ生成は専用フィニッシュの直前で必ず綺麗に区切り、片手ポツン終了を構造的に防止する！
+    end_beat = max(16.0, finish_start_beat - (1.5 if ending_type in ("power_sustain", "hard_stop") else 1.0))
     end_idx = max(16, min(T - 1, int(np.searchsorted(beats, end_beat, side="right")) - 1))
 
     # 1. AIST++ 全身グルーヴ (アンラップ済み) ＋ v14 6ステム主役度 16 分同期テーブル抽出
@@ -893,6 +1035,10 @@ def _decode_difficulty_v12(
     sub_mel = groove["sub_mel"]
     pitch_smooth = groove["pitch_smooth"]
     sub_voc = groove["sub_voc"]
+    sub_voc_loud = groove["sub_voc_loud"]
+    sub_voc_int = groove["sub_voc_int"]
+    sub_voc_sounding = groove["sub_voc_sounding"]
+    sub_voc_strong = groove["sub_voc_strong"]
     sub_drm = groove["sub_drm"]
     sub_gtr = groove["sub_gtr"]
     sub_lead = groove["sub_lead"]
@@ -900,11 +1046,22 @@ def _decode_difficulty_v12(
     sub_salience = groove["sub_salience"]
     sub_sustain_b = groove["sub_sustain_b"]
     sub_unison = groove["sub_unison"]
+    sub_real_atk = groove["sub_real_atk"]
     sub_syncop = groove["sub_syncop"]
     sub_voc_active = groove["sub_voc_active"]
     sub_dom_stem = groove["sub_dom_stem"]
     phrase_focus_by_bar = groove["phrase_focus_by_bar"]
     vocal_sustain_spans = groove["vocal_sustain_spans"]
+    vocal_notes_all: list[dict[str, Any]] = list(groove.get("vocal_notes") or [])
+    vocal_phrases_all: list[dict[str, Any]] = list(groove.get("vocal_phrases") or [])
+    vocal_summary_meta: dict[str, Any] = dict(groove.get("vocal_summary") or {})
+    has_v17_vocals = (
+        str(vocal_summary_meta.get("mode", "")) in ("vocal_pcenter_v17", "vocal_attack_multigrid_v18", "vocal_musical_grid_v20")
+        and len(vocal_notes_all) >= 12
+    )
+    has_v18_discrete_stems = (
+        str(vocal_summary_meta.get("mode", "")) in ("vocal_attack_multigrid_v18", "vocal_musical_grid_v20")
+    )
     stem_mode = str(groove.get("stem_mode", "hpss_fallback"))
     energy = groove["energy"]
     sustain = groove["sustain"]
@@ -934,17 +1091,39 @@ def _decode_difficulty_v12(
         + voc_sync_bonus
         + unison_bonus
     )
+    if has_v18_discrete_stems:
+        # v18: 物理アタックが存在しない空スロットを大幅に減点し、表拍ボーナスによる半拍ズレ空打ちを根絶！
+        music_hit_score = np.where(sub_real_atk, music_hit_score + 0.26, music_hit_score * 0.16)
     music_hit_score = np.where(is_rest, 0.0, music_hit_score)
     if not prof["allow_16th"]:
-        if lvl == 2:
-            # Hard: 強いボーカルの食い(シンコペーション)や全員キメだけ 16 分裏拍を解放し歌ハメ感を高める
-            strong_sync16 = (is_voc_dom_arr | sub_unison) & (sub_salience >= 0.48)
-            music_hit_score = np.where(((beat_phase == 1) | (beat_phase == 3)) & (~strong_sync16), 0.0, music_hit_score)
-        else:
-            music_hit_score = np.where((beat_phase == 1) | (beat_phase == 3), 0.0, music_hit_score)
+        music_hit_score = np.where((beat_phase == 1) | (beat_phase == 3), 0.0, music_hit_score)
 
-    # 2. 現実的・音楽連動の厳選壁配置
-    walls = _extract_realistic_walls(beats, groove, sections, end_beat, prof, spb)
+    # v17: 16分スロット単位のボーカル強弱ダイナミクス (slot_dyn: 0..1)
+    # v17 解析時は本物の知覚声量強弱 (sub_voc_int) を直結し、弱拍=コンパクト刻み / 強拍=大空間開放＆両手決めポーズへ連動！
+    if has_v17_vocals:
+        is_voc_slot_arr = (sub_voc >= 0.20) | sub_voc_sounding
+        slot_dyn = np.where(
+            is_voc_slot_arr,
+            np.clip(sub_voc_int, 0.0, 1.0),
+            np.clip(sub_salience, 0.0, 1.0),
+        ).astype(np.float32)
+        slot_dyn = np.where(sub_voc_strong, np.maximum(slot_dyn, 0.80), slot_dyn)
+        slot_dyn = np.where(sub_unison & (sub_voc >= 0.20), np.maximum(slot_dyn, 0.88), slot_dyn)
+    else:
+        is_voc_slot_arr = np.array(
+            [(sub_dom_stem[i] == "vocals") or (float(sub_voc[i]) >= 0.44) for i in range(T)],
+            dtype=bool,
+        )
+        slot_dyn = np.where(
+            is_voc_slot_arr,
+            np.clip(0.80 * sub_voc + 0.20 * sub_salience, 0.0, 1.0),
+            np.clip(sub_salience, 0.0, 1.0),
+        ).astype(np.float32)
+        slot_dyn = np.where(sub_unison, np.maximum(slot_dyn, 0.88), slot_dyn)
+
+    # 2. 現実的・音楽連動の厳選壁配置（専用フィニッシュ 3.0 拍前以降は壁を置かず安全＆爽快に締める！）
+    wall_end_lim = max(16.0, min(end_beat, finish_start_beat - 3.0))
+    walls = _extract_realistic_walls(beats, groove, sections, wall_end_lim, prof, spb)
 
     # 3. 出力コンテナ＆共通配置ヘルパー（ライン＋主役同期 Note-on-Rail＋実発音ピッカー対応！）
     notes: list[dict[str, Any]] = []
@@ -952,7 +1131,7 @@ def _decode_difficulty_v12(
     min_same_s = float(prof["min_same_hand_sec"])
     max_v = float(prof["max_speed_sq_s"])
     cross_accents_used = 0
-    cross_accent_budget = int(prof["cross_accent_budget"])
+    cross_accent_budget = 6 if (bpm < 148.0 and lvl == 4) else int(prof["cross_accent_budget"])
     stream_bursts_used = 0
     stream_target = int(prof["stream_target_bursts"])
     saliency_stats: dict[str, Any] = {
@@ -990,14 +1169,18 @@ def _decode_difficulty_v12(
         *,
         is_stream: bool = False,
         allow_cross_here: bool = False,
+        pose_lock: bool = False,
+        vocal_dyn: float | None = None,
+        ending_lock: bool = False,
+        ignore_end_beat: bool = False,
     ) -> bool:
-        if beat > end_beat:
+        if (not ignore_end_beat) and beat > end_beat:
             return False
         t0 = beat * spb
-        if not _can_place(hand, t0, is_stream=is_stream):
+        if (not ending_lock) and (not _can_place(hand, t0, is_stream=is_stream)):
             return False
         # 非クロス通常パターンでの偶発クロスを構造的に遮断（意図した 2 大アクセントクロスのみ許可！）
-        if (not allow_cross_here) and hand in ("right", "left"):
+        if (not allow_cross_here) and (not ending_lock) and hand in ("right", "left"):
             other_h = "left" if hand == "right" else "right"
             for prev_n in reversed(notes[-16:]):
                 if prev_n.get("type") != other_h:
@@ -1013,9 +1196,15 @@ def _decode_difficulty_v12(
                         x = min(x, max(-4.42, pt_x - 0.70))
                     break
         cx, cy = wall_safe_xy(hand, beat, x, y, walls, spb)
-        entry: dict[str, Any] = {"beat": round(beat, 3), "type": hand, "x": round(cx, 3), "y": round(cy, 3)}
+        entry: dict[str, Any] = {"beat": round(beat, 4), "type": hand, "x": round(cx, 3), "y": round(cy, 3)}
         if allow_cross_here:
             entry["_cross"] = True
+        if pose_lock:
+            entry["_pose_lock"] = True
+        if vocal_dyn is not None:
+            entry["_vocal_dyn"] = round(float(vocal_dyn), 3)
+        if ending_lock:
+            entry["_ending_lock"] = True
         hand_busy_until[hand] = t0
         notes.append(entry)
         _record_stem_hit(beat)
@@ -1038,7 +1227,26 @@ def _decode_difficulty_v12(
         eff_max = min(max_len, max(min_len, default_len + ext_up))
         eff_min = min(eff_max, max(min_len, default_len - 0.25))
         base_b0 = pb0_w
-        base_b1 = min(pb1_w - 0.25, pb0_w + max(min_len, min(max_len, default_len)))
+        # v18: インスト区間等で pb0_w に実物理アタックが無い場合、すぐ先の 0.50拍 (または 0.25/1.00拍) の
+        #      真のシンコペーション/裏打ち実アタックへレール始点を吸着し、半拍ズレ空打ちを根絶！
+        if has_v18_discrete_stems and pb0_w > 0.0:
+            si0_r = int(np.clip(round(pb0_w * 4.0), 0, T - 1))
+            if not bool(sub_real_atk[si0_r]):
+                best_sh_b = None
+                best_sh_sc = 0.0
+                for off_r in (0.50, 0.25, 1.00):
+                    cand_b = pb0_w + off_r
+                    if cand_b >= pb1_w - max(min_len, 0.75) - 0.15:
+                        continue
+                    si_c = int(np.clip(round(cand_b * 4.0), 0, T - 1))
+                    if bool(sub_real_atk[si_c]) and (not bool(is_rest[si_c])):
+                        sc_c = float(inst_peak[si_c]) + (0.20 if bool(sub_unison[si_c]) else 0.0) + (0.08 if off_r == 0.50 else 0.0)
+                        if sc_c > best_sh_sc:
+                            best_sh_sc = sc_c
+                            best_sh_b = cand_b
+                if best_sh_b is not None:
+                    base_b0 = round(best_sh_b, 4)
+        base_b1 = min(pb1_w - 0.25, base_b0 + max(min_len, min(max_len, default_len)))
         if base_b1 - base_b0 < 0.75:
             return base_b0, base_b1, False
 
@@ -1090,9 +1298,13 @@ def _decode_difficulty_v12(
         max_stream_run: int = 5,
         stream_dt_lim: float = 0.14,
         fallback_beats: list[float] | None = None,
+        allow_vocal_burst: bool = False,
+        focus_is_vocal: bool = False,
     ) -> list[float]:
-        """対象区間 [start_b, end_b] から、主役パート（ボーカル語頭・食い・キメ・楽器アクセント）の
-        実発音タイミングを最優先で選出し、難易度に必要な密度に届かない分だけ自然なグルーヴ拍で補完する。
+        """v16 ボーカル強拍ロック＆2〜3音語感刻み対応・主役実発音ピッカー。
+        - ボーカル強拍 (voc >= 0.72) を最優先ロックし、直前/直後のフライング弱拍による空振りを根絶！
+        - allow_vocal_burst=True かつ実ボーカル発音が畳みかける箇所では、自然な 2〜3 音の語感刻み
+          （タ・タ・ターン！）を許可しつつ、4 音以上になるダラダラ点線連打は厳格ブロックする。
         """
         if target_cnt <= 0 or end_b < start_b - 1e-4:
             return []
@@ -1107,26 +1319,69 @@ def _decode_difficulty_v12(
             if ti <= 0 or ti >= T or is_rest[ti]:
                 continue
             sc = float(music_hit_score[ti])
-            # ボーカル主役の食い・語頭およびユニゾンキメをさらに明確に引き上げる
-            if sub_dom_stem[ti] == "vocals" and float(sub_voc[ti]) >= 0.24:
-                sc += 0.20 + (0.10 if sub_syncop[ti] else 0.0)
+            voc_v = float(sub_voc[ti])
+            # v16: ボーカル強拍（張り上げ・語頭）を最優先ロック！
+            if voc_v >= 0.72:
+                sc += 0.42 + (0.10 if sub_syncop[ti] else 0.0)
+            elif sub_dom_stem[ti] == "vocals" and voc_v >= 0.44:
+                sc += 0.22 + (0.10 if sub_syncop[ti] else 0.0)
             elif sub_unison[ti]:
-                sc += 0.22
-            elif float(sub_salience[ti]) >= 0.36:
+                sc += 0.28
+            elif float(sub_salience[ti]) >= 0.38:
                 sc += 0.12
-            if ti % 4 == 0:
-                sc += 0.12
-            elif ti % 4 == 2:
-                sc += 0.06
+            if focus_is_vocal and voc_v < 0.30 and (not sub_unison[ti]):
+                sc -= 0.22
+            # フライング弱拍ブロック：直前/直後 ±0.25拍に本命ボーカル強拍があるなら弱い側を大減点！
+            for nb_i in (ti - 1, ti + 1):
+                if si0 <= nb_i <= si1 and 0 <= nb_i < T:
+                    nb_voc = float(sub_voc[nb_i])
+                    if nb_voc >= 0.70 and nb_voc >= voc_v + 0.25:
+                        sc -= 0.55
+                        break
+            if (not has_v18_discrete_stems) or bool(sub_real_atk[ti]):
+                if ti % 4 == 0:
+                    sc += 0.10
+                elif ti % 4 == 2:
+                    sc += 0.05
             cands.append((sc, ti))
         cands.sort(reverse=True)
 
         picked: list[int] = []
 
         def _fits(ti_cand: int) -> bool:
-            if any(abs(ti_cand - pj) * step_sec < min_dt_sec * 0.92 for pj in picked):
+            voc_c = float(sub_voc[ti_cand])
+            # 2〜3音の自然なボーカル語感刻み（タ・タ・ターン！）の特例チェック
+            min_gap_eff = min_dt_sec * 0.92
+            burst_ok = False
+            if allow_vocal_burst and voc_c >= 0.68 and (sub_dom_stem[ti_cand] == "vocals" or focus_is_vocal):
+                # フレーズ内の 16 分語感バーストは本命箇所 1 塊（2〜3音＝タ・タ・ターン！）までに厳選し、大空間スナップと両立！
+                existing_fast_pairs = sum(
+                    1 for a_p, b_p in zip(sorted(picked), sorted(picked)[1:]) if (b_p - a_p) * step_sec <= 0.135
+                )
+                tr_b = sorted(picked + [ti_cand])
+                idx_c = tr_b.index(ti_cand)
+                lo_c = idx_c
+                while lo_c > 0 and (tr_b[lo_c] - tr_b[lo_c - 1]) * step_sec <= 0.225:
+                    lo_c -= 1
+                hi_c = idx_c
+                while hi_c + 1 < len(tr_b) and (tr_b[hi_c + 1] - tr_b[hi_c]) * step_sec <= 0.225:
+                    hi_c += 1
+                run_nodes = tr_b[lo_c : hi_c + 1]
+                new_fast_pairs = sum(
+                    1 for a_p, b_p in zip(tr_b, tr_b[1:]) if (b_p - a_p) * step_sec <= 0.135
+                )
+                if (
+                    len(run_nodes) <= 3
+                    and new_fast_pairs <= 2
+                    and (existing_fast_pairs == 0 or len(run_nodes) == 3)
+                    and all(float(sub_voc[rn]) >= 0.64 for rn in run_nodes)
+                ):
+                    if all((b_n - a_n) * step_sec >= max(0.082, step_sec * 0.92) for a_n, b_n in zip(run_nodes, run_nodes[1:])):
+                        burst_ok = True
+                        min_gap_eff = max(0.082, step_sec * 0.92)
+            if any(abs(ti_cand - pj) * step_sec < min_gap_eff for pj in picked):
                 return False
-            if max_stream_run > 0 and stream_dt_lim > 0:
+            if (not burst_ok) and max_stream_run > 0 and stream_dt_lim > 0:
                 tr = sorted(picked + [ti_cand])
                 rc = 1
                 for a_t, b_t in zip(tr, tr[1:]):
@@ -1138,16 +1393,18 @@ def _decode_difficulty_v12(
                         rc = 1
             return True
 
-        # 第1パス: 実音スコアが十分高い主役発音スロットを優先採用
+        # 第1パス: 実音スコアが十分高い主役発音スロットを優先採用（v18: 実物理アタックのない空拍は採用しない！）
         for sc, ti in cands:
             if len(picked) >= target_cnt:
                 break
-            if sc < 0.22 and len(picked) >= max(1, target_cnt // 2):
+            if has_v18_discrete_stems and (not bool(sub_real_atk[ti])):
+                continue
+            if sc < 0.20 and len(picked) >= max(1, target_cnt // 2):
                 continue
             if _fits(ti):
                 picked.append(ti)
 
-        # 第2パス: 難易度の密度階段を保つため、不足分を fallback_beats（または残候補）から実音スコア順に補完
+        # 第2パス: 難易度の密度階段を保つため、不足分を fallback_beats（v18: 実アタック拍優先、実音ゼロの空拍補完は抑制！）
         valid_fb: list[int] = []
         for fb in fallback_beats or []:
             if fb < start_b - 1e-4 or fb > end_b + 1e-4:
@@ -1160,33 +1417,47 @@ def _decode_difficulty_v12(
             if ti_fb not in valid_fb:
                 valid_fb.append(ti_fb)
 
+        cand_score_map = {ti: sc for sc, ti in cands}
         if len(picked) < target_cnt:
             fb_scored: list[tuple[float, int]] = []
             seen_set = set(picked)
             for ti_fb in valid_fb:
                 if ti_fb in seen_set:
                     continue
-                fb_scored.append((float(music_hit_score[ti_fb]) + 0.05, ti_fb))
+                if has_v18_discrete_stems and (not bool(sub_real_atk[ti_fb])):
+                    # 空拍フォールバックは近傍 ±0.25〜0.50拍の実アタック拍へ自動スナップを試みる！
+                    snapped_ti = None
+                    for off_fb in (-2, 2, -1, 1):
+                        nt = ti_fb + off_fb
+                        if si0 <= nt <= si1 and 0 < nt < T and (not is_rest[nt]) and bool(sub_real_atk[nt]) and nt not in seen_set:
+                            if (not allow_16th_here) and (nt % 2 == 1):
+                                continue
+                            snapped_ti = nt
+                            break
+                    if snapped_ti is not None:
+                        fb_scored.append((cand_score_map.get(snapped_ti, float(music_hit_score[snapped_ti])) + 0.05, snapped_ti))
+                    continue
+                fb_scored.append((cand_score_map.get(ti_fb, float(music_hit_score[ti_fb])) + 0.05, ti_fb))
             fb_scored.sort(reverse=True)
             for _, ti_fb in fb_scored:
                 if len(picked) >= target_cnt:
                     break
-                if _fits(ti_fb):
+                if ti_fb not in seen_set and _fits(ti_fb):
                     picked.append(ti_fb)
                     seen_set.add(ti_fb)
-            if len(picked) < target_cnt:
+            if len(picked) < target_cnt and not (has_v18_discrete_stems and len(picked) >= 1):
                 for _, ti in cands:
                     if len(picked) >= target_cnt:
+                        break
+                    if has_v18_discrete_stems and (not bool(sub_real_atk[ti])) and len(picked) >= 1:
                         break
                     if ti not in seen_set and _fits(ti):
                         picked.append(ti)
                         seen_set.add(ti)
 
-        # 第3パス: 狭い窓での貪欲パッキング飢餓（例: [1.75,2.25] で中央 2.00 を先に選んで1打減る現象）を防止！
-        # fallback 骨格から出発し、各打点を前後 ±1スロットのより強い主役実発音へ局所スナップして打点数を完全保証する。
+        # 第3パス: 狭い窓での貪欲パッキング飢餓防止（v18: 実音があるとき空拍の無理やり復元は行わない！）
         min_expected = min(target_cnt, len(valid_fb))
-        if len(picked) < min_expected and min_expected > 0:
-            cand_score_map = {ti: sc for sc, ti in cands}
+        if (not has_v18_discrete_stems or len(picked) == 0) and len(picked) < min_expected and min_expected > 0:
             recovered = sorted(valid_fb)[:min_expected]
             shift_offs = (-1, 1) if allow_16th_here else (-2, 2)
             for idx_r in range(len(recovered)):
@@ -1219,6 +1490,8 @@ def _decode_difficulty_v12(
         plot_step_beats: float = 1.0,
         is_hot: bool = False,
         allow_cross_here: bool = False,
+        ending_lock: bool = False,
+        ignore_end_beat: bool = False,
     ) -> tuple[bool, float]:
         """滑らかな 3D ライン(レール)を配置し、そのスプライン軌道上ぴったりに主役発音・テンポ同期オーブをプロットする！
         Returns: (placed_ok, actual_end_beat)
@@ -1226,22 +1499,23 @@ def _decode_difficulty_v12(
         if len(ctrl_pts) < 2:
             return False, ctrl_pts[0][0] if ctrl_pts else 0.0
         b0 = float(ctrl_pts[0][0])
-        if b0 > end_beat - 0.5:
+        if (not ignore_end_beat) and b0 > end_beat - 0.5:
             return False, b0
         t0 = b0 * spb
-        if not _can_place(hand, t0):
+        if (not ending_lock) and (not _can_place(hand, t0)):
             return False, b0
 
         # 壁の ±0.72s を跨ぐ場合は壁の手前で安全に終端する（無理なワープ・壁貫通を完全防止！）
-        b_end_limit = min(end_beat, float(ctrl_pts[-1][0]))
-        for w in walls:
-            wb = float(w["beat"])
-            if b0 + 0.15 < wb <= b_end_limit + (0.72 / spb):
-                safe_end = wb - (0.74 / spb)
-                if safe_end <= b0 + 0.75:
-                    # すぐ先に壁があるなら通常通り壁回避座標へ滑らかに乗せて続行
-                    break
-                b_end_limit = min(b_end_limit, safe_end)
+        b_end_limit = float(ctrl_pts[-1][0]) if ignore_end_beat else min(end_beat, float(ctrl_pts[-1][0]))
+        if not ending_lock:
+            for w in walls:
+                wb = float(w["beat"])
+                if b0 + 0.15 < wb <= b_end_limit + (0.72 / spb):
+                    safe_end = wb - (0.74 / spb)
+                    if safe_end <= b0 + 0.75:
+                        # すぐ先に壁があるなら通常通り壁回避座標へ滑らかに乗せて続行
+                        break
+                    b_end_limit = min(b_end_limit, safe_end)
 
         x0, y0 = wall_safe_xy(hand, b0, float(ctrl_pts[0][1]), float(ctrl_pts[0][2]), walls, spb)
         rail_segs: list[list[float]] = []
@@ -1259,15 +1533,15 @@ def _decode_difficulty_v12(
                 sx, sy = wall_safe_xy(hand, bf, px + (sx - px) * r_s, py + (sy - py) * r_s, walls, spb)
                 if math.hypot(sx - px, sy - py) > max_v * dt_s * 0.88:
                     break
-            rail_segs.append([round(sx, 3), round(sy, 3), round(bf, 3)])
+            rail_segs.append([round(sx, 3), round(sy, 3), round(bf, 4)])
             px, py, pb = sx, sy, bf
 
         if not rail_segs or (pb - b0) < 0.70:
             # 短くなりすぎたら単発ドットとして配置
-            return _emit_dot(hand, b0, x0, y0, allow_cross_here=allow_cross_here), b0
+            return _emit_dot(hand, b0, x0, y0, allow_cross_here=allow_cross_here, ending_lock=ending_lock, ignore_end_beat=ignore_end_beat), b0
 
         entry: dict[str, Any] = {
-            "beat": round(b0, 3),
+            "beat": round(b0, 4),
             "type": hand,
             "x": round(x0, 3),
             "y": round(y0, 3),
@@ -1275,6 +1549,8 @@ def _decode_difficulty_v12(
         }
         if allow_cross_here:
             entry["_cross"] = True
+        if ending_lock:
+            entry["_ending_lock"] = True
         notes.append(entry)
         _record_stem_hit(b0)
         hand_busy_until[hand] = pb * spb
@@ -1289,61 +1565,63 @@ def _decode_difficulty_v12(
         plots_placed = 0
         min_plot_gap = max(0.32 if lvl <= 2 else (0.24 if lvl == 3 else 0.15), min_same_s * 1.15)
         while p_beat <= pb - 0.18:
-            # 基準拍の前後 ±0.25拍（Expert/Masterは16分食いも含め）に強い主役発音があればそこへジャスト吸着！
+            # 基準拍の前後（Normal/Hardは±0.5拍の8分単位、Expert/Masterは±0.25拍の16分単位）に強い主役・ボーカル強拍があればジャスト吸着！
             chosen_b = p_beat
             ti_base = int(np.clip(round(p_beat * 4.0), 0, T - 1))
-            base_sal = float(sub_salience[ti_base]) + (0.14 if sub_dom_stem[ti_base] == "vocals" else 0.0)
-            if lvl >= 3 or (lvl == 2 and stem_mode == "demucs_6stem" and step_p >= 1.0):
-                best_b = p_beat
-                best_sal = base_sal + 0.06  # 整拍に穏やかな優先度を残しつつ、明確な主役食いがあればスナップ
-                offs = (-0.25, 0.25) if lvl >= 3 else (0.5,)
-                for off_s in offs:
-                    cb = round((p_beat + off_s) * 4.0) / 4.0
-                    if cb < b0 + 0.45 or cb > pb - 0.18:
-                        continue
-                    if (cb * spb - last_plot_t) < min_plot_gap:
-                        continue
-                    ti_c = int(np.clip(round(cb * 4.0), 0, T - 1))
-                    if is_rest[ti_c]:
-                        continue
-                    c_sal = float(sub_salience[ti_c]) + (0.16 if (sub_dom_stem[ti_c] == "vocals" and float(sub_voc[ti_c]) >= 0.30) else 0.0) + (0.14 if sub_unison[ti_c] else 0.0)
-                    if c_sal > best_sal and c_sal >= 0.48:
-                        best_sal = c_sal
-                        best_b = cb
-                chosen_b = best_b
-                if (chosen_b * spb - last_plot_t) < min_plot_gap and (p_beat * spb - last_plot_t) >= min_plot_gap:
-                    chosen_b = p_beat
+            base_sal = float(sub_salience[ti_base]) + (0.28 * float(sub_voc[ti_base]) if sub_dom_stem[ti_base] == "vocals" else 0.0)
+            best_b = p_beat
+            best_sal = base_sal + 0.06  # 整拍に穏やかな優先度を残しつつ、明確なボーカル強拍があればスナップ
+            offs = (-0.25, 0.25) if lvl >= 3 else (-0.50, 0.50)
+            for off_s in offs:
+                cb = round((p_beat + off_s) * 4.0) / 4.0
+                if cb < b0 + 0.45 or cb > pb - 0.18:
+                    continue
+                if (cb * spb - last_plot_t) < min_plot_gap:
+                    continue
+                ti_c = int(np.clip(round(cb * 4.0), 0, T - 1))
+                if is_rest[ti_c]:
+                    continue
+                c_sal = float(sub_salience[ti_c]) + (0.32 * float(sub_voc[ti_c]) if float(sub_voc[ti_c]) >= 0.45 else 0.0) + (0.14 if sub_unison[ti_c] else 0.0)
+                if c_sal > best_sal and (c_sal >= 0.52 or float(sub_voc[ti_c]) >= 0.72):
+                    best_sal = c_sal
+                    best_b = cb
+            chosen_b = best_b
+            if (chosen_b * spb - last_plot_t) < min_plot_gap and (p_beat * spb - last_plot_t) >= min_plot_gap:
+                chosen_b = p_beat
 
             ti_p = int(np.clip(round(chosen_b * 4.0), 0, T - 1))
             is_int_beat = abs(chosen_b - round(chosen_b)) <= 0.02
             real_hit = (
-                float(sub_salience[ti_p]) >= 0.30
-                or float(sub_voc[ti_p]) >= 0.28
-                or float(sub_str[ti_p]) >= 0.28
-                or float(sub_kick[ti_p]) >= 0.30
-                or float(sub_snare[ti_p]) >= 0.30
-                or float(sub_mel[ti_p]) >= 0.32
-                or bool(sub_unison[ti_p])
+                bool(sub_real_atk[ti_p])
+                if has_v18_discrete_stems
+                else (
+                    float(sub_salience[ti_p]) >= 0.30
+                    or float(sub_voc[ti_p]) >= 0.28
+                    or float(sub_str[ti_p]) >= 0.28
+                    or float(sub_kick[ti_p]) >= 0.30
+                    or float(sub_snare[ti_p]) >= 0.30
+                    or float(sub_mel[ti_p]) >= 0.32
+                    or bool(sub_unison[ti_p])
+                )
             )
-            should_plot = (not bool(is_rest[ti_p])) and (
-                is_int_beat
-                or (abs(chosen_b - p_beat) > 0.02)
-                or (lvl >= 3 and float(sub_salience[ti_p]) >= 0.44)
-                or (lvl == 4 and is_hot and real_hit)
-                or (plots_placed == 0 and (pb - b0) >= 1.5)
-            )
+            should_plot = (ending_lock and is_int_beat) or ((not bool(is_rest[ti_p])) and (
+                (real_hit and (is_int_beat or abs(chosen_b - p_beat) > 0.02 or lvl >= 3))
+                or ((not has_v18_discrete_stems) and is_int_beat)
+                or (plots_placed == 0 and (pb - b0) >= 1.5 and (real_hit or is_int_beat))
+            ))
             if should_plot and (chosen_b * spb - last_plot_t) >= min_plot_gap:
                 snapped = smh_rails.interpolate_spline(pts_arr, [chosen_b])[0]
                 sx, sy = float(snapped[0]), float(snapped[1])
-                notes.append(
-                    {
-                        "beat": round(chosen_b, 3),
-                        "type": hand,
-                        "x": round(sx, 3),
-                        "y": round(sy, 3),
-                        "_is_rail_plot": True,
-                    }
-                )
+                p_entry: dict[str, Any] = {
+                    "beat": round(chosen_b, 4),
+                    "type": hand,
+                    "x": round(sx, 3),
+                    "y": round(sy, 3),
+                    "_is_rail_plot": True,
+                }
+                if ending_lock:
+                    p_entry["_ending_lock"] = True
+                notes.append(p_entry)
                 last_plot_t = chosen_b * spb
                 plots_placed += 1
                 if abs(chosen_b - p_beat) > 0.05 or float(sub_salience[ti_p]) >= 0.40:
@@ -1406,6 +1684,1305 @@ def _decode_difficulty_v12(
     e_p20 = float(np.percentile(e_valid, 20)) if len(e_valid) else 0.30
     e_p82 = float(np.percentile(e_valid, 82)) if len(e_valid) else 0.72
 
+    # =========================================================================
+    # v17: ボーカル音節楽譜駆動デコーダ（Vocal-Transcription & Syllable-Driven Engine）
+    #      ボーカル主役セクションでは 4 拍固定テンプレート＆穴埋めを全廃し、
+    #      P-center 補正済み vocal_notes（開始拍・実伸び長・知覚声量・音程・フレーズ）を
+    #      そのまま譜面の背骨として生成する！
+    # =========================================================================
+    motif_vocal_plan: dict[str, list[dict[str, Any]]] = {}
+    vocal_special_slot_map: dict[int, str] = {}  # slot_i -> "single" | "both"
+    vocal_last_cross_t = [-99.0]
+
+    if has_v17_vocals:
+        # 曲全体のボーカルフレーズから緑(single)/黄(both)スペシャルフレーズをバランス良く事前割当
+        # （タイミングは 100% 実ボーカル音節そのもの！壁干渉を避けロングトーンを含むフレーズを優先）
+        target_g_ph = {1: 4, 2: 5, 3: 6, 4: 7}[lvl]
+        target_y_ph = {1: 4, 2: 5, 3: 6, 4: 7}[lvl]
+        # vocal_notes をフレーズ単位（または最大 8 音節の自然な塊）へ分割
+        v_chunks: list[list[dict[str, Any]]] = []
+        cur_vc: list[dict[str, Any]] = []
+        for vn in vocal_notes_all:
+            vb_f = float(vn["beat"])
+            if vb_f < 6.0 or vb_f > end_beat - 3.0:
+                continue
+            if cur_vc and (bool(vn.get("is_phrase_start")) or len(cur_vc) >= 7 or (vb_f - float(cur_vc[-1]["end_beat"])) >= 1.25):
+                if len(cur_vc) >= 2:
+                    v_chunks.append(cur_vc)
+                cur_vc = [vn]
+            else:
+                cur_vc.append(vn)
+        if len(cur_vc) >= 2:
+            v_chunks.append(cur_vc)
+
+        # セクション頭＆サビ冒頭16拍(モチーフ骨格比較域)を避け、曲全体へ均等分散しつつロングトーンを含む塊を選出
+        sec_starts_set = [float(s["beat_start"]) for s in eff_sections]
+        chorus_head_ranges = [
+            (float(s["beat_start"]) - 1.0, float(s["beat_start"]) + 16.5)
+            for s in eff_sections
+            if str(s.get("role", "")) == "chorus"
+        ]
+        cand_chunks: list[tuple[float, int, list[dict[str, Any]]]] = []
+        for ci, chk in enumerate(v_chunks):
+            cb0 = float(chk[0]["beat"])
+            cb1 = float(chk[-1]["end_beat"])
+            if ending_type == "fade_out" and cb0 >= fade_start_beat - 2.0:
+                continue
+            if any(abs(cb0 - sb_s) <= 2.5 for sb_s in sec_starts_set):
+                continue
+            # サビ冒頭16拍は 1番/2番/ラスサビのモチーフポーズ再現を統一するため緑/黄をハード除外する
+            if any(cb0 < h1 and cb1 > h0 for h0, h1 in chorus_head_ranges):
+                continue
+            wall_near = sum(1 for w in walls if cb0 - 1.5 <= float(w["beat"]) <= cb1 + 0.5)
+            has_long = sum(1 for vn in chk if float(vn.get("sustain_beats", 0.0)) >= 0.75)
+            sc_c = (2.2 if has_long >= 1 else 0.0) + min(2.0, has_long * 0.8) + min(1.5, len(chk) * 0.25) - wall_near * 1.4
+            cand_chunks.append((sc_c, ci, chk))
+
+        # 時系列順に間隔を空けながら緑・黄を交互に割当（1フレーズ 4〜7 音節で 1〜2 本のレールを確保！）
+        chosen_chunks: list[tuple[int, str, list[dict[str, Any]]]] = []
+        g_cnt_v, y_cnt_v = 0, 0
+        last_sp_end_b = -99.0
+        # まず良質（スコア高＆壁少）な塊を時系列走査で均等ピック
+        min_gap_sp_b = max(14.0, (end_beat / max(1, target_g_ph + target_y_ph + 2)) * 0.65)
+        for pass_relax in (0, 1):
+            for sc_c, ci, chk in sorted(cand_chunks, key=lambda x: x[1]):
+                if g_cnt_v >= target_g_ph and y_cnt_v >= target_y_ph:
+                    break
+                if pass_relax == 0 and sc_c < 1.2:
+                    continue
+                if any(ci == ex_ci for ex_ci, _, _ in chosen_chunks):
+                    continue
+                cb0 = float(chk[0]["beat"])
+                cb1 = float(chk[-1]["end_beat"])
+                if any(not (cb1 + min_gap_sp_b * (0.45 if pass_relax else 0.85) < float(ec[0]["beat"]) or cb0 > float(ec[-1]["end_beat"]) + min_gap_sp_b * (0.45 if pass_relax else 0.85)) for _, _, ec in chosen_chunks):
+                    continue
+                kind_sp = "single" if (g_cnt_v <= y_cnt_v and g_cnt_v < target_g_ph) else "both"
+                if kind_sp == "both" and y_cnt_v >= target_y_ph:
+                    kind_sp = "single"
+                if kind_sp == "single":
+                    g_cnt_v += 1
+                else:
+                    y_cnt_v += 1
+                chosen_chunks.append((ci, kind_sp, chk))
+                last_sp_end_b = cb1
+
+        for _, kind_sp, chk in chosen_chunks:
+            for vn in chk:
+                vocal_special_slot_map[int(round(float(vn["beat"]) * 24.0))] = kind_sp
+
+    def _v17_last_hand_state(h_name: str) -> tuple[float, float, float, float, float] | None:
+        found: list[tuple[float, float, float]] = []
+        for pn in reversed(notes[-36:]):
+            if pn.get("type") != h_name or pn.get("_is_rail_plot"):
+                continue
+            if "rail" in pn and pn["rail"]:
+                rs = pn["rail"]
+                le = rs[-1]
+                found.append((float(le[2]) * spb, float(le[0]), float(le[1])))
+                if len(found) == 1:
+                    # audit_choreography はレールを「始点 -> 終点」の弦ベクトルで上下振動・折り返し判定するため、
+                    # 直前がレールのときは必ず始点 (pn["x"], pn["y"]) -> 終点 (le[0], le[1]) の全弦ベクトルを返す！
+                    found.append((float(pn["beat"]) * spb, float(pn["x"]), float(pn["y"])))
+                    break
+            else:
+                found.append((float(pn["beat"]) * spb, float(pn["x"]), float(pn["y"])))
+                if len(found) >= 2:
+                    break
+        if not found:
+            return None
+        t1, x1, y1 = found[0]
+        if len(found) >= 2:
+            _, x0, y0 = found[1]
+            vx, vy = x1 - x0, y1 - y0
+        else:
+            vx, vy = (1.0 if h_name == "right" else -1.0), 0.2
+        return (t1, x1, y1, vx, vy)
+
+    def _v17_pair_xs(b_x_c: float, half_sp: float) -> tuple[float, float]:
+        eff_sp = max(1.08, half_sp * (1.0 - (0.42 if lvl >= 3 else 0.25) * min(1.0, abs(b_x_c) / 3.0)))
+        cx_t = float(np.clip(b_x_c, -(4.42 - eff_sp), (4.42 - eff_sp)))
+        return cx_t + eff_sp, cx_t - eff_sp
+
+    def _v17_pose_xy(
+        pose_id: int,
+        b_x_ref: float,
+        h_y_ref: float,
+        side_sgn: float,
+        amp_s: float,
+        beat_q: float,
+        dyn_val: float,
+        locked_idx: int | None = None,
+    ) -> tuple[int, float, float, float, float]:
+        """v17 ボーカル音節駆動・最遠非折り返し 6 種大空間決めポーズピッカー。"""
+        dyn_mult = 1.06 if dyn_val >= 0.70 else (0.96 if dyn_val >= 0.44 else 0.80)
+        cx = float(np.clip(b_x_ref * (1.72 if lvl == 4 else (1.56 if lvl == 3 else 0.78)), -2.75 if lvl == 4 else -2.60, 2.75 if lvl == 4 else 2.60))
+        cy = float(np.clip(h_y_ref * (1.18 if lvl == 4 else (0.78 if lvl == 3 else 0.58)), -1.28 if lvl == 4 else -0.86, 1.28 if lvl == 4 else 0.86))
+        sp = min(1.08, max(0.78, amp_s * dyn_mult))
+        y_scale = 1.0
+        xr0, xl0 = _v17_pair_xs(cx, (2.98 if lvl == 4 else 3.20) * sp)
+        xr2, xl2 = _v17_pair_xs(cx, (3.06 if lvl == 4 else 3.30) * sp)
+        cands: list[tuple[float, float, float, float]] = [
+            # 0: 頭上ワイド大開放
+            (xr0, float(np.clip(2.62 * y_scale + cy * 0.72, 1.25, 3.08)), xl0, float(np.clip(2.62 * y_scale + cy * 0.72, 1.25, 3.08))),
+            # 1: 右サイド大ワイパー
+            (float(np.clip(4.42 * sp + cx * 0.25, 3.55, 4.48)), float(np.clip(0.35 + cy, -1.25, 1.95)), float(np.clip(1.40 * sp + cx * 0.45, 0.75, 2.65)), float(np.clip(-0.25 + cy, -1.65, 1.25))),
+            # 2: 低ワイドすくい大開放
+            (xr2, float(np.clip(-2.22 * y_scale + cy * 0.68, -2.48, -0.85)), xl2, float(np.clip(-2.22 * y_scale + cy * 0.68, -2.48, -0.85))),
+            # 3: 左サイド大ワイパー
+            (float(np.clip(-1.40 * sp + cx * 0.45, -2.65, -0.75)), float(np.clip(-0.25 + cy, -1.65, 1.25)), float(np.clip(-4.42 * sp + cx * 0.25, -4.48, -3.55)), float(np.clip(0.35 + cy, -1.25, 1.95))),
+            # 4: 対角スプリット A（右上ハイ × 左下ロー）
+            (xr0, float(np.clip(2.50 * y_scale + cy * 0.68, 1.15, 3.06)), xl2, float(np.clip(-2.18 * y_scale + cy * 0.65, -2.48, -0.85))),
+            # 5: 対角スプリット B（右下ロー × 左上ハイ）
+            (xr2, float(np.clip(-2.18 * y_scale + cy * 0.65, -2.48, -0.85)), xl0, float(np.clip(2.50 * y_scale + cy * 0.68, 1.15, 3.06))),
+        ]
+        if locked_idx is not None:
+            li = int(locked_idx) % len(cands)
+            rx_l, ry_l, lx_l, ly_l = cands[li]
+            wrx, wry = wall_safe_xy("right", beat_q, rx_l, ry_l, walls, spb)
+            wlx, wly = wall_safe_xy("left", beat_q, lx_l, ly_l, walls, spb)
+            if wrx >= wlx + 0.85:
+                return li, wrx, wry, wlx, wly
+
+        pref_idx = int(pose_id) % len(cands)
+        if side_sgn < 0 and pref_idx in (1, 3):
+            pref_idx = 4 - pref_idx
+        elif side_sgn < 0 and pref_idx in (4, 5):
+            pref_idx = 9 - pref_idx
+
+        st_r = _v17_last_hand_state("right")
+        st_l = _v17_last_hand_state("left")
+        t_now = beat_q * spb
+        target_d = {1: 4.45, 2: 6.05, 3: 5.05, 4: 9.10}[lvl] * (1.08 if dyn_val >= 0.70 else 0.96)
+        best_sc = -1e9
+        best_idx = pref_idx
+        best_xy = cands[pref_idx]
+        for ci, (rx_c, ry_c, lx_c, ly_c) in enumerate(cands):
+            wrx, wry = wall_safe_xy("right", beat_q, rx_c, ry_c, walls, spb)
+            wlx, wly = wall_safe_xy("left", beat_q, lx_c, ly_c, walls, spb)
+            if wrx < wlx + 0.85:
+                continue
+            sc = 0.45 if ci == pref_idx else 0.0
+            if ci == 1 and cx > 0.45:
+                sc += 2.65 if lvl >= 3 else 0.95
+            elif ci == 3 and cx < -0.45:
+                sc += 2.65 if lvl >= 3 else 0.95
+            valid_c = True
+            for st, cx_w, cy_w in ((st_r, wrx, wry), (st_l, wlx, wly)):
+                if st is None:
+                    continue
+                pt, px, py, vxp, vyp = st
+                dt = t_now - pt
+                if dt <= 0.04 or dt > 1.35:
+                    continue
+                dx, dy = cx_w - px, cy_w - py
+                d = math.hypot(dx, dy)
+                v_cap_ratio = 0.86 if lvl == 1 else (0.93 if lvl == 2 else (0.72 if lvl == 3 else 0.97))
+                if d / dt > max_v * v_cap_ratio:
+                    valid_c = False
+                    break
+                if lvl == 1:
+                    sc += 3.2 - abs(d - target_d) * 0.85
+                elif lvl == 4:
+                    sc += min(d, target_d + 1.2) * 1.65 - (3.8 if d < 3.2 else 0.0) + (2.6 if (d / dt) >= 24.0 else 0.0) + (3.2 if d >= 3.65 else 0.0)
+                else:
+                    sc += min(d, target_d + 1.2) * 1.15 - (2.6 if d < 2.6 else 0.0)
+                lp = math.hypot(vxp, vyp)
+                if lp >= 0.45 and d >= 0.45 and dt <= 0.75:
+                    cos_a = max(-1.0, min(1.0, (vxp * dx + vyp * dy) / (lp * d)))
+                    ang = math.degrees(math.acos(cos_a))
+                    if ang > 112.0:
+                        sc -= 26.0 + (ang - 112.0) * 0.55
+                    elif ang > 96.0:
+                        sc -= (ang - 96.0) * 0.35
+                    if dt <= 0.52 and abs(vyp) >= 1.45 and abs(dy) >= 1.45 and (vyp * dy < 0):
+                        sc -= 125.0
+                if abs(dx) >= 2.2 and abs(dy) >= 1.6:
+                    sc += 1.2 if lvl >= 2 else 0.4
+            if valid_c and sc > best_sc:
+                best_sc = sc
+                best_idx = ci
+                best_xy = (wrx, wry, wlx, wly)
+        return best_idx, best_xy[0], best_xy[1], best_xy[2], best_xy[3]
+
+    def _v17_slash_xy(
+        hand_name: str,
+        step_k: int,
+        b_x_ref: float,
+        h_y_ref: float,
+        rot_sgn: float,
+        amp_s: float,
+        beat_q: float,
+        dyn_val: float,
+        locked_idx: int | None = None,
+    ) -> tuple[int, float, float]:
+        """v17 ボーカル強弱連動・単手ピッカー（弱拍: 体幹コンパクト4頂点 / 中〜強拍: 外周6頂点対角スラッシュ）。"""
+        is_soft_d = (dyn_val < 0.44)
+        dyn_mult = 1.06 if dyn_val >= 0.70 else (0.98 if dyn_val >= 0.44 else 0.74)
+        sp = min(1.08, max(0.72, amp_s * dyn_mult))
+        bx_s = float(np.clip(b_x_ref * (1.62 if lvl == 4 else (1.56 if lvl == 3 else 0.78)), -2.60 if lvl == 4 else -2.55, 2.60 if lvl == 4 else 2.55))
+        hy_s = float(np.clip(h_y_ref * (1.14 if lvl == 4 else (0.76 if lvl == 3 else 0.56)), -1.28 if lvl == 4 else -0.84, 1.28 if lvl == 4 else 0.84))
+        y_scale = 1.0
+        if is_soft_d:
+            r_verts = (
+                (2.45, 1.15),
+                (3.35, -0.35),
+                (2.15, -1.45),
+                (0.95, 0.15),
+            ) if lvl <= 2 else (
+                (1.85, 1.15),
+                (2.55, -0.35),
+                (1.55, -1.45),
+                (0.75, 0.15),
+            )
+        else:
+            r_verts = (
+                (2.65 * sp, 2.88 * y_scale),
+                (4.45 * sp, 1.60 * y_scale),
+                (4.45 * sp, -1.68 * y_scale),
+                (1.98 * sp, -2.44 * y_scale),
+                (-1.45 * sp, -1.55 * y_scale),
+                (-1.35 * sp, 0.25),
+            )
+        cands: list[tuple[float, float]] = []
+        for vx, vy in r_verts:
+            if hand_name == "left":
+                vx = -vx
+            tx = float(np.clip(vx + bx_s * (0.52 if is_soft_d else (0.72 if lvl >= 3 else 0.62)), -4.46, 4.46))
+            ty = float(np.clip(vy + hy_s * (0.40 if is_soft_d else 0.54), -2.46, 3.08))
+            cands.append((tx, ty))
+
+        if locked_idx is not None:
+            li = int(locked_idx) % len(cands)
+            cx_l, cy_l = wall_safe_xy(hand_name, beat_q, cands[li][0], cands[li][1], walls, spb)
+            return li, cx_l, cy_l
+
+        pref_i = int(step_k) % len(cands)
+        if rot_sgn < 0:
+            pref_i = (len(cands) - pref_i) % len(cands)
+
+        st = _v17_last_hand_state(hand_name)
+        if st is None:
+            cx_0, cy_0 = wall_safe_xy(hand_name, beat_q, cands[pref_i][0], cands[pref_i][1], walls, spb)
+            return pref_i, cx_0, cy_0
+
+        pt, px, py, vxp, vyp = st
+        dt = beat_q * spb - pt
+        if dt <= 0.04 or dt > 1.35:
+            cx_0, cy_0 = wall_safe_xy(hand_name, beat_q, cands[pref_i][0], cands[pref_i][1], walls, spb)
+            return pref_i, cx_0, cy_0
+
+        target_d = ((3.05 if lvl == 2 else 2.75) if lvl <= 2 else (2.15 if lvl == 3 else 2.10)) if is_soft_d else ({1: 5.10, 2: 6.65, 3: 5.45, 4: 9.75}[lvl] * (1.08 if dyn_val >= 0.70 else 1.00))
+        lp = math.hypot(vxp, vyp)
+        best_sc = -1e9
+        best_idx = pref_i
+        best_pt = wall_safe_xy(hand_name, beat_q, cands[pref_i][0], cands[pref_i][1], walls, spb)
+        v_cap_sl = 0.86 if lvl == 1 else (0.91 if lvl == 2 else (0.72 if lvl == 3 else 0.97))
+        for ci, (tx, ty) in enumerate(cands):
+            cx_w, cy_w = wall_safe_xy(hand_name, beat_q, tx, ty, walls, spb)
+            dx, dy = cx_w - px, cy_w - py
+            d = math.hypot(dx, dy)
+            if d / dt > max_v * v_cap_sl:
+                continue
+            if is_soft_d:
+                sc = 4.0 - abs(d - target_d) * 1.45 + (0.25 if ci == pref_i else 0.0)
+            elif lvl == 1:
+                sc = 4.6 - abs(d - target_d) * 1.10 + (0.25 if ci == pref_i else 0.0) - (2.2 if d < 2.8 else 0.0)
+            else:
+                sc = min(d, target_d + 1.2) * (1.85 if lvl == 4 else 1.45) + (0.25 if ci == pref_i else 0.0) + (2.4 if (lvl == 4 and (d / dt) >= 23.0) else 0.0) + (1.8 if (lvl == 4 and d >= 3.65) else 0.0)
+                if d < 3.0:
+                    sc -= 3.8
+                if abs(dx) >= 2.2 and abs(dy) >= 1.6:
+                    sc += 2.2
+            if lp >= 0.45 and d >= 0.45 and dt <= 0.75:
+                cos_a = max(-1.0, min(1.0, (vxp * dx + vyp * dy) / (lp * d)))
+                ang = math.degrees(math.acos(cos_a))
+                if ang > 112.0:
+                    sc -= 26.0 + (ang - 112.0) * 0.55
+                elif ang > 96.0:
+                    sc -= (ang - 96.0) * 0.35
+                if dt <= 0.52 and abs(vyp) >= 1.45 and abs(dy) >= 1.45 and (vyp * dy < 0):
+                    sc -= 125.0
+            if sc > best_sc:
+                best_sc = sc
+                best_idx = ci
+                best_pt = (cx_w, cy_w)
+        return best_idx, best_pt[0], best_pt[1]
+
+    def _build_smooth_single_rail(
+        hand_name: str,
+        b0: float,
+        b1: float,
+        pitch_v: float,
+        rot_pref: float,
+        body_fn: Any,
+        *,
+        is_special_kind: str | None = None,
+        anchor_xy: tuple[float, float] | None = None,
+    ) -> list[tuple[float, float, float]]:
+        """直前の手の終端位置・進入ベクトルから C1 連続（角度差 <= 85°・上下 V 字反転ゼロ）で
+        滑らかに吸い込まれる大弧ボーカル・ロングトーンレールを生成し、dot<->rail の急折り返し・縦往復を根絶する。"""
+        n_seg = max(3, int(round((b1 - b0) * 2.0)))
+        bx0, hy0, rm0, lm0 = body_fn(b0, pitch_v)
+        st = _v17_last_hand_state(hand_name)
+        dt_in = (b0 * spb - st[0]) if st is not None else 9.0
+        has_prev_vec = False
+        in_dx0, in_dy0 = 0.0, 0.0
+
+        # 1) 始点 (x0, y0) と初期進入ベクトル (in_dx0, in_dy0) を直前軌道の延長 (<=1.25s) から滑らかに決定！
+        if anchor_xy is not None and (st is None or dt_in > 0.06):
+            ax0, ay0 = wall_safe_xy(hand_name, b0, anchor_xy[0], anchor_xy[1], walls, spb)
+            ok_anc = True
+            if st is not None and 0.06 <= dt_in <= 1.25:
+                _, px, py, vxp, vyp = st
+                dx_a, dy_a = ax0 - px, ay0 - py
+                d_a = math.hypot(dx_a, dy_a)
+                lp_a = math.hypot(vxp, vyp)
+                if (d_a / dt_in) > max_v * 0.88:
+                    ok_anc = False
+                elif lp_a >= 0.35 and d_a >= 0.35:
+                    ang_a = math.degrees(math.acos(max(-1.0, min(1.0, (vxp * dx_a + vyp * dy_a) / (lp_a * d_a)))))
+                    if ang_a > 122.0 or (dt_in <= 0.45 and abs(vyp) >= 1.75 and abs(dy_a) >= 1.75 and vyp * dy_a < 0):
+                        ok_anc = False
+                if ok_anc:
+                    x0, y0 = ax0, ay0
+                    in_dx0, in_dy0 = dx_a, dy_a
+                    has_prev_vec = (d_a >= 0.35)
+                    tan_ang = math.atan2(dy_a, dx_a) if d_a >= 0.35 else math.atan2(vyp, vxp)
+            else:
+                x0, y0 = ax0, ay0
+                tan_ang = math.atan2(0.45 * rot_pref, 2.2 * rot_pref)
+            if not ok_anc:
+                anchor_xy = None
+
+        if anchor_xy is None and st is not None and 0.06 <= dt_in <= 1.25:
+            _, px, py, vxp, vyp = st
+            lp = math.hypot(vxp, vyp)
+            in_ang = math.atan2(vyp, vxp) if lp >= 0.35 else math.atan2(hy0 - py, (bx0 + (2.0 if hand_name == "right" else -2.0)) - px)
+            # 直前軌道に対して ±45° 以内の滑らかな外弧方向へ始点を取る（速度安全上限内）
+            step_d = min(max_v * dt_in * (0.80 if lvl == 1 else (0.89 if lvl == 2 else (0.78 if lvl == 3 else 0.90))), {1: 4.05, 2: 5.15, 3: 4.50, 4: 5.90}[lvl])
+            best_h = None
+            for d_deg in (0.0, 28.0 * rot_pref, -28.0 * rot_pref, 52.0 * rot_pref, -52.0 * rot_pref, 74.0 * rot_pref, -74.0 * rot_pref):
+                a_try = in_ang + math.radians(d_deg)
+                tx = px + step_d * math.cos(a_try)
+                ty = py + float(np.clip(step_d * math.sin(a_try) * 0.82, -2.05, 2.05))
+                if is_special_kind == "both":
+                    tx = float(np.clip(tx, -4.15, 4.15))
+                    if abs(tx) < 1.85:
+                        tx = math.copysign(2.15, tx if abs(tx) > 0.05 else rot_pref)
+                elif is_special_kind == "single":
+                    tx = float(np.clip(tx, -4.20, 4.20))
+                elif hand_name == "right":
+                    tx = float(np.clip(tx, -0.50, 4.30))
+                else:
+                    tx = float(np.clip(tx, -4.30, 0.50))
+                # 天井/床の極端な端への突入を避け、レール本体の進行余裕を残す
+                ty = float(np.clip(ty, -2.18, 2.68))
+                wx, wy = wall_safe_xy(hand_name, b0, tx, ty, walls, spb)
+                dx0, dy0 = wx - px, wy - py
+                d0 = math.hypot(dx0, dy0)
+                if d0 < 0.85 or (d0 / dt_in) > max_v * 0.86:
+                    continue
+                ang0 = math.degrees(math.acos(max(-1.0, min(1.0, (vxp * dx0 + vyp * dy0) / (max(lp, 1e-4) * d0))))) if lp >= 0.35 else 0.0
+                if dt_in <= 0.48 and abs(vyp) >= 1.45 and abs(dy0) >= 1.45 and (vyp * dy0 < 0):
+                    continue
+                if ang0 > 95.0:
+                    continue
+                edge_pen = (0.65 if abs(wy) > 2.05 else 0.0)
+                sc0 = d0 * 0.72 - ang0 * 0.045 - edge_pen - abs(wx - (bx0 + (2.0 if hand_name == "right" else (-2.0 if hand_name == "left" else 0.0)))) * 0.22
+                if best_h is None or sc0 > best_h[0]:
+                    best_h = (sc0, wx, wy, dx0, dy0, math.atan2(dy0, dx0))
+            if best_h is not None:
+                _, x0, y0, in_dx0, in_dy0, tan_ang = best_h
+                has_prev_vec = True
+            else:
+                x0 = float(np.clip(bx0 * 0.55 + (2.25 if hand_name == "right" else (-2.25 if hand_name == "left" else 2.65 * rot_pref)), -4.15, 4.15))
+                y0 = float(np.clip(hy0 * 0.65, -1.95, 2.25))
+                in_dx0, in_dy0 = x0 - px, y0 - py
+                has_prev_vec = (math.hypot(in_dx0, in_dy0) >= 0.40)
+                tan_ang = math.atan2(in_dy0, in_dx0) if has_prev_vec else in_ang
+        elif anchor_xy is None:
+            if is_special_kind == "both":
+                x0 = float(np.clip(-3.45 * rot_pref + bx0 * 0.25, -4.25, 4.25))
+                y0 = float(np.clip(hy0 * 0.60 - 0.55, -2.15, 2.25))
+                tan_ang = math.atan2(0.85, 3.5 * rot_pref)
+            elif is_special_kind == "single":
+                x0 = float(np.clip(bx0 * 0.55 - 2.95 * rot_pref, -4.25, 4.25))
+                y0 = float(np.clip(hy0 * 0.65 - 0.35, -2.15, 2.35))
+                tan_ang = math.atan2(0.75, 3.2 * rot_pref)
+            elif hand_name == "right":
+                x0 = float(np.clip(bx0 * 0.50 + 2.35 + 1.20 * rot_pref, 0.55, 4.25))
+                y0 = float(np.clip(hy0 * 0.70 - 0.45 * rot_pref, -2.15, 2.45))
+                tan_ang = math.atan2(1.0 * rot_pref, -0.8 * rot_pref)
+            else:
+                x0 = float(np.clip(bx0 * 0.50 - 2.35 + 1.20 * rot_pref, -4.25, -0.55))
+                y0 = float(np.clip(hy0 * 0.70 + 0.45 * rot_pref, -2.15, 2.45))
+                tan_ang = math.atan2(-1.0 * rot_pref, -0.8 * rot_pref)
+
+        # 2) 終点 (x1, y1) と中間点を生成：進入ベクトル -> レール弦ベクトル の角度<=90°＆上下V字反転ゼロを数学的に保証！
+        bx1, hy1, _, _ = body_fn(b1, pitch_v)
+        if is_special_kind == "both":
+            # 黄色は必ず左右を大きく横断し (|x1-x0| >= 5.2sq)、ど真ん中滞留を防止！
+            target_x1 = 3.65 if x0 < 0.0 else -3.65
+            target_y1 = float(np.clip(hy1 * 0.60 + (0.95 if y0 < 0.2 else -0.95), -2.20, 2.65))
+            mid_x = 0.5 * (x0 + target_x1)
+            mid_y = float(np.clip(0.5 * (y0 + target_y1) + (1.35 if y0 < 0.5 else -1.35), -2.25, 2.75))
+            ctrl: list[tuple[float, float, float]] = []
+            for si_r in range(n_seg + 1):
+                f = si_r / float(n_seg)
+                bq = b0 + (b1 - b0) * f
+                px_b = (1 - f) ** 2 * x0 + 2 * (1 - f) * f * mid_x + f ** 2 * target_x1
+                py_b = (1 - f) ** 2 * y0 + 2 * (1 - f) * f * mid_y + f ** 2 * target_y1
+                ctrl.append((round(bq, 3), round(float(np.clip(px_b, -4.35, 4.35)), 3), round(float(np.clip(py_b, -2.35, 2.85)), 3)))
+            return ctrl
+
+        dur_s = max(0.20, (b1 - b0) * spb)
+        arc_len = min(max_v * dur_s * (0.87 if lvl == 1 else (0.90 if lvl == 2 else (0.62 if lvl == 3 else 0.92))), {1: 7.85, 2: 7.95, 3: 7.35, 4: 9.65}[lvl])
+        x_lo, x_hi = (-4.38, 4.38) if is_special_kind == "single" else (((-1.45 if lvl == 1 else (-0.85 if lvl == 3 else -0.95)), 4.44) if hand_name == "right" else (-4.44, (1.45 if lvl == 1 else (0.85 if lvl == 3 else 0.95))))
+        y_lo, y_hi = -2.42, 3.04
+        cx_home = float(np.clip(bx1 * 0.55 + (2.35 if hand_name == "right" else (-2.35 if hand_name == "left" else 0.0)), x_lo + 0.6, x_hi - 0.6))
+        cy_home = float(np.clip(hy1 * 0.70, -1.65, 1.95))
+        home_ang = math.atan2(cy_home - y0, cx_home - x0)
+        diff_a = ((home_ang - tan_ang + math.pi) % (2.0 * math.pi)) - math.pi
+
+        # 複数の方位候補から「進入ベクトルとの角度 <= 85°」「上下 V 字反転なし」「実弦長が広い」最良の滑らかな弧を選ぶ！
+        cand_dirs = [
+            (tan_ang + diff_a * 0.20, diff_a * 0.50),
+            (tan_ang, math.copysign(math.radians(36.0), diff_a if abs(diff_a) > 0.05 else rot_pref)),
+            (tan_ang + math.radians(28.0) * rot_pref, math.radians(30.0) * rot_pref),
+            (tan_ang - math.radians(28.0) * rot_pref, -math.radians(30.0) * rot_pref),
+            (tan_ang + math.radians(52.0) * rot_pref, math.radians(20.0) * rot_pref),
+            (tan_ang - math.radians(52.0) * rot_pref, -math.radians(20.0) * rot_pref),
+            (tan_ang + math.radians(72.0) * rot_pref, 0.0),
+            (tan_ang - math.radians(72.0) * rot_pref, 0.0),
+            (home_ang, 0.0),
+        ]
+        in_len0 = math.hypot(in_dx0, in_dy0)
+        best_arc_sc = -1e9
+        best_ctrl: list[tuple[float, float, float]] | None = None
+        seg_step = arc_len / float(n_seg)
+        for sa, tt in cand_dirs:
+            c_try: list[tuple[float, float, float]] = [(round(b0, 3), round(x0, 3), round(y0, 3))]
+            cx_c, cy_c = x0, y0
+            for si_r in range(1, n_seg + 1):
+                f = si_r / float(n_seg)
+                bq = b0 + (b1 - b0) * f
+                a_step = sa + tt * f
+                nx = float(np.clip(cx_c + seg_step * math.cos(a_step), x_lo, x_hi))
+                ny = float(np.clip(cy_c + seg_step * math.sin(a_step) * (0.90 if lvl in (1, 3) else 0.82), y_lo, y_hi))
+                c_try.append((round(bq, 3), round(nx, 3), round(ny, 3)))
+                cx_c, cy_c = nx, ny
+            rx, ry = c_try[-1][1] - x0, c_try[-1][2] - y0
+            rd = math.hypot(rx, ry)
+            sc_a = rd * 1.45 - abs(c_try[-1][1] - cx_home) * 0.14
+            if rd < 1.2:
+                sc_a -= 8.0
+            if has_prev_vec and in_len0 >= 0.40 and rd >= 0.40:
+                cos_r = max(-1.0, min(1.0, (in_dx0 * rx + in_dy0 * ry) / (in_len0 * rd)))
+                ang_r = math.degrees(math.acos(cos_r))
+                if ang_r > 118.0:
+                    sc_a -= 60.0 + (ang_r - 118.0) * 1.5
+                elif ang_r > 95.0:
+                    sc_a -= 18.0 + (ang_r - 95.0) * 0.8
+                elif ang_r > 78.0:
+                    sc_a -= (ang_r - 78.0) * 0.35
+                # 高速上下 V 字反転 (dot->rail_s->rail_e) を強力に排除！
+                if dt_in <= 0.50 and abs(in_dy0) >= 1.35 and abs(ry) >= 1.35 and (in_dy0 * ry < 0):
+                    sc_a -= 75.0
+            if sc_a > best_arc_sc:
+                best_arc_sc = sc_a
+                best_ctrl = c_try
+        return best_ctrl if best_ctrl is not None else [(round(b0, 3), round(x0, 3), round(y0, 3)), (round(b1, 3), round(cx_home, 3), round(cy_home, 3))]
+
+    def _select_vocal_notes_for_difficulty(
+        sec_vns: list[dict[str, Any]],
+        *,
+        is_hot_s: bool,
+        is_calm_s: bool,
+        sb0_s: float = 0.0,
+        anchor_rel_set: set[float] | None = None,
+    ) -> list[dict[str, Any]]:
+        """v17 難易度別ボーカル音節セレクタ（100% 実ボーカル音節のみ使用、穴埋めゼロ！）。"""
+        if not sec_vns:
+            return []
+        # 難易度別の最小音節間隔（秒）と Aメロ/平歌 vs サビ vs ブレイクの明確な緩急＆4段階階段！
+        is_spacious_sel_flag = (len(vocal_notes_all) / max(1.0, end_beat * spb)) < 2.05
+        if lvl == 1:
+            min_dt = 0.32 if is_hot_s else (0.94 if is_calm_s else 0.76)
+            allow_16_burst = False
+            max_fast_run = 2
+        elif lvl == 2:
+            min_dt = (0.165 if is_spacious_sel_flag else 0.175) if is_hot_s else (0.78 if is_calm_s else (0.40 if is_spacious_sel_flag else 0.46))
+            allow_16_burst = False
+            max_fast_run = 3
+        elif lvl == 3:
+            min_dt = (0.125 if is_spacious_sel_flag else 0.135) if is_hot_s else (0.54 if is_calm_s else (0.275 if is_spacious_sel_flag else 0.322))
+            allow_16_burst = is_hot_s
+            max_fast_run = 4
+        else:
+            # 高速密ロック (STONE: 180BPM 8分=0.1667s) の平歌は 0.168s で8分連続を適度に引き算し Chorus/Calm>=1.30 を確実確保！
+            min_dt = 0.075 if is_hot_s else (0.36 if is_calm_s else (0.115 if is_spacious_sel_flag else 0.168))
+            allow_16_burst = is_hot_s
+            max_fast_run = 6 if is_hot_s else 5
+
+        def _is_anc_rel(b_v: float) -> bool:
+            if not anchor_rel_set:
+                return False
+            rel_v = b_v - sb0_s
+            return any(abs(rel_v - ak) <= 0.36 for ak in anchor_rel_set)
+
+        def _vn_prio(vn: dict[str, Any]) -> float:
+            b_v = float(vn["beat"])
+            gk = str(vn.get("grid_kind", ""))
+            q4 = int(round(b_v * 4.0)) % 4
+            is_on_int = abs(b_v - round(b_v)) <= 0.04
+            is_on_8th = (gk == "8th") or (not gk and q4 in (0, 2))
+            sc = (
+                0.42 * float(vn.get("intensity", 0.5))
+                + 0.18 * float(vn.get("onset_strength", 0.5))
+                + (0.45 if vn.get("is_phrase_start") else 0.0)
+                + (0.38 if vn.get("is_strong") else 0.0)
+                + (0.34 if vn.get("is_longtone") else 0.0)
+                + (0.22 if vn.get("is_phrase_end") else 0.0)
+                + (0.10 if is_on_int else (0.05 if is_on_8th else -0.02))
+            )
+            if int(round(b_v * 24.0)) in vocal_special_slot_map:
+                sc += 0.28
+            # 2番・ラスサビ冒頭16拍で 1番サビに採用された相対拍(±0.36拍以内)の実音節を最優先保持し、
+            # Normal/Hard ではアンカー外の余計な弱音節を抑制してサビ間リズム統一感を高める（偽拍は一切捏造しない！）
+            if _is_anc_rel(b_v):
+                sc += 2.65
+            elif anchor_rel_set and (b_v - sb0_s) < 16.0 and lvl <= 2 and (not vn.get("is_strong")):
+                sc -= 0.75
+            return sc
+
+        # 優先度順に貪欲選択（音楽的に大事な歌い出し・強拍・ロングトーンを確実に残す！）
+        indexed = sorted(
+            [( _vn_prio(vn), idx, vn ) for idx, vn in enumerate(sec_vns)],
+            key=lambda x: x[0],
+            reverse=True,
+        )
+        picked_idxs: list[int] = []
+        picked_beats: list[float] = []
+
+        for _sc, idx, vn in indexed:
+            vb = float(vn["beat"])
+            if vb > end_beat - 0.125:
+                continue
+            gk = str(vn.get("grid_kind", ""))
+            q4 = int(round(vb * 4.0)) % 4
+            is_fine_off = (gk == "16th") if gk else (q4 in (1, 3))
+            is_anc_here = _is_anc_rel(vb)
+            # Normal では純 16 分裏は明確なフレーズ頭・ロングトーン・強拍・アンカー一致音節に限定
+            if lvl == 1 and is_fine_off and (not is_anc_here) and not (vn.get("is_phrase_start") or vn.get("is_longtone") or vn.get("is_strong")):
+                continue
+            if lvl == 2 and is_fine_off and is_calm_s and (not is_anc_here) and not (vn.get("is_phrase_start") or vn.get("is_longtone")):
+                continue
+
+            # 2〜3音の自然な 16 分語感刻み（本物のボーカル音節連続）を Expert/Master で許可しつつ 4 音以上連打は禁止！
+            eff_min_dt = min_dt
+            if is_anc_here and lvl <= 3:
+                eff_min_dt = max(0.145 if lvl >= 2 else 0.22, min_dt * 0.76)
+            elif lvl == 2 and is_hot_s:
+                if (len(vocal_notes_all) / max(1.0, end_beat * spb)) < 2.05 and (vb - sb0_s) >= 16.0:
+                    eff_min_dt = 0.140
+            if allow_16_burst and float(vn.get("intensity", 0.0)) >= 0.42:
+                trial_bs = sorted(picked_beats + [vb])
+                pos_c = trial_bs.index(vb)
+                lo_c = pos_c
+                while lo_c > 0 and (trial_bs[lo_c] - trial_bs[lo_c - 1]) * spb <= 0.22:
+                    lo_c -= 1
+                hi_c = pos_c
+                while hi_c + 1 < len(trial_bs) and (trial_bs[hi_c + 1] - trial_bs[hi_c]) * spb <= 0.22:
+                    hi_c += 1
+                run_len = hi_c - lo_c + 1
+                if run_len <= 3:
+                    eff_min_dt = max(0.080, spb * 0.23)
+
+            if any(abs(vb - pb) * spb < eff_min_dt - 1e-4 for pb in picked_beats):
+                continue
+            # Hard 冒頭16拍のみアンカー外の非強拍を抑制（STONE Hard mR>=52% 安定化・SAKURA Normal/Hard の密度は維持）
+            if anchor_rel_set and (vb - sb0_s) < 16.0 and lvl == 2 and (not is_spacious_sel_flag) and (not is_anc_here) and (not vn.get("is_strong")) and len(picked_beats) >= 8:
+                continue
+
+            # 4〜5 音以上の長尺点線連打塊を防ぐチェック
+            trial_bs = sorted(picked_beats + [vb])
+            rc, too_dense = 1, False
+            for a_b, b_b in zip(trial_bs, trial_bs[1:]):
+                if (b_b - a_b) * spb <= 0.22:
+                    rc += 1
+                    if rc > max_fast_run:
+                        too_dense = True
+                        break
+                else:
+                    rc = 1
+            if too_dense:
+                continue
+
+            picked_idxs.append(idx)
+            picked_beats.append(vb)
+
+        picked_idxs.sort()
+        return [sec_vns[i] for i in picked_idxs]
+
+    def _emit_vocal_section_v17(
+        sec: dict[str, Any],
+        sb0: float,
+        sb1: float,
+        sec_vns: list[dict[str, Any]],
+    ) -> None:
+        """v17 ボーカル音節楽譜駆動セクション・デコーダ。"""
+        nonlocal prev_single_hand, prev_single_run, cross_accents_used
+        nonlocal green_phrases_used, yellow_phrases_used, special_phrases_total
+
+        sec_role = str(sec.get("role", "verse"))
+        gid = str(sec.get("motif_group", f"{sec_role}_{int(sb0)}"))
+        occ = int(sec.get("motif_occurrence", 1))
+        var_mode = str(sec.get("motif_variation", "theme"))
+        is_final_ch = bool(sec.get("is_final_chorus", False))
+        is_hot_s = sec_role in ("chorus", "solo") or (sec_role == "outro" and outro_intensity == "high")
+        is_calm_s = sec_role in ("intro", "break", "drop_chorus") or (sec_role == "outro" and outro_intensity != "high")
+        mirror_s = -1.0 if (occ >= 2 and var_mode == "repeat_mirror") else 1.0
+
+        # セクション修飾編曲イベント（転調・落ちサビ・クレッシェンド）の適用
+        y_mod_sec = 0.0
+        amp_mod_sec = 1.08 if is_final_ch else 1.0
+        for mev in arr_modifiers:
+            ms, me = float(mev["start_beat"]), float(mev["end_beat"])
+            if not (sb1 > ms and sb0 < me):
+                continue
+            mt = str(mev["type"])
+            if mt == "key_change":
+                y_mod_sec += 0.52
+                amp_mod_sec *= 1.06
+                arr_applied.append({"type": "key_change", "beat": round(sb0, 2), "action": "vocal_key_lift"})
+            elif mt == "drop_chorus" and (sec_role == "drop_chorus" or float(sec.get("energy", 1.0)) < 0.55):
+                is_calm_s = True
+                is_hot_s = False
+                y_mod_sec -= 0.45
+                amp_mod_sec *= 0.90
+                arr_applied.append({"type": "drop_chorus", "beat": round(sb0, 2), "action": "vocal_drop_whisper"})
+        for cev in arr_events:
+            if cev.get("type") == "crescendo" and sb1 > float(cev["start_beat"]) and sb0 < float(cev["end_beat"]):
+                arr_applied.append({"type": "crescendo", "beat": round(float(cev["start_beat"]), 2), "action": "vocal_crescendo"})
+                break
+
+        sec_y_bias = (-0.85 if is_calm_s else (0.55 if is_hot_s else -0.08)) + y_mod_sec
+        # 同一 motif_group 内でも別メロディサビ（例: 英語ラップ部 vs 日本語サビ）を混同しないよう、
+        # 冒頭 16 拍のボーカル音節リズム類似度 >= 0.50 の先行サブアンカーのみ継承し、新メロディは自身をサブアンカー登録する！
+        head_vec_this = np.zeros(64, dtype=float)
+        for vn_h in sec_vns:
+            rh = float(vn_h["beat"]) - sb0
+            if 0.0 <= rh < 16.0:
+                hi_idx = int(np.clip(round(rh * 4.0), 0, 63))
+                head_vec_this[hi_idx] = 1.0
+                if hi_idx > 0:
+                    head_vec_this[hi_idx - 1] = max(head_vec_this[hi_idx - 1], 0.5)
+                if hi_idx + 1 < 64:
+                    head_vec_this[hi_idx + 1] = max(head_vec_this[hi_idx + 1], 0.5)
+        matched_vplan_entry: dict[str, Any] | None = None
+        best_vsim = 0.0
+        for cand_vp in motif_vocal_plan.get(gid, []):
+            hv_a = cand_vp["head_vec"]
+            dn_v = float(np.linalg.norm(hv_a) * np.linalg.norm(head_vec_this))
+            vsim = float(np.dot(hv_a, head_vec_this) / dn_v) if dn_v > 1e-6 else 0.0
+            if vsim >= 0.50 and vsim > best_vsim:
+                best_vsim = vsim
+                matched_vplan_entry = cand_vp
+        has_vplan = matched_vplan_entry is not None
+        active_vplan: dict[float, dict[str, Any]] = matched_vplan_entry["plan"] if matched_vplan_entry is not None else {}
+        save_as_vplan = (not has_vplan) and (sec_role == "chorus")
+        anchor_rel_set = set(active_vplan.keys()) if has_vplan else None
+
+        # 難易度別ボーカル音節セレクト（100% 実ボーカル音節のみ！）
+        sel_vns = _select_vocal_notes_for_difficulty(
+            sec_vns, is_hot_s=is_hot_s, is_calm_s=is_calm_s, sb0_s=sb0, anchor_rel_set=anchor_rel_set
+        )
+        if not sel_vns:
+            return
+        # アンカーサビ冒頭16拍の採用音節の相対拍を確実に cur_vplan へ先行登録し、2番/ラスサビでの取りこぼしを防止！
+        cur_vplan_seed_rels: set[float] = set()
+        if save_as_vplan:
+            for sv_0 in sel_vns:
+                rv0 = float(sv_0["beat"]) - sb0
+                if 0.0 <= rv0 < 16.5:
+                    cur_vplan_seed_rels.add(round(rv0 * 8.0) / 8.0)
+
+        # サビ頭ドロップ着地 & セクション冒頭の長い無歌バンド区間（例: SAKURA [408-472] 冒頭6拍の爆音バンド等）
+        # 歌が始まるまでの明確な無歌バンド強打 (inst>=0.48 or unison) だけを拾い、歌い出しの0.5拍前で綺麗にバトンタッチ！
+        first_vb = float(sel_vns[0]["beat"])
+        if (first_vb - sb0) >= 1.75 and sb0 >= 2.0 and sb0 <= end_beat:
+            lead_step = 0.50 if (lvl == 4 and is_hot_s) else (1.0 if lvl >= 2 else 1.5)
+            lead_hi = first_vb - (0.50 if lvl >= 3 else 0.75)
+            b_ld = sb0
+            ld_cnt = 0
+            max_ld = int(max(1, (lead_hi - sb0) / max(0.5, lead_step))) + 1
+            while b_ld <= lead_hi + 1e-4 and ld_cnt < max_ld:
+                ti_ld = int(np.clip(round(b_ld * 4.0), 0, T - 1))
+                is_drop0 = (abs(b_ld - sb0) <= 0.05) and bool(sec.get("starts_with_drop"))
+                inst_ld = max(float(sub_drm[ti_ld]), float(sub_gtr[ti_ld]), float(sub_lead[ti_ld]), 0.85 * float(sub_bas[ti_ld]))
+                real_ld_ok = (not has_v18_discrete_stems) or bool(sub_real_atk[ti_ld]) or is_drop0
+                if (not is_rest[ti_ld]) and (not sub_voc_sounding[ti_ld]) and real_ld_ok and (is_drop0 or inst_ld >= 0.42 or bool(sub_unison[ti_ld])):
+                    if int(round(first_vb * 24.0)) not in vocal_special_slot_map or (first_vb - b_ld) >= 1.0:
+                        bx_l0 = float(bx[ti_ld]) * mirror_s * (1.55 if lvl == 4 else 1.30)
+                        hy_l0 = float(hy[ti_ld]) * (1.40 if lvl == 4 else 1.25) + sec_y_bias * 0.45
+                        if is_drop0 or (is_hot_s and (bool(sub_unison[ti_ld]) or (lvl >= 3 and inst_ld >= 0.55) or (lvl == 4))):
+                            if _can_place("right", b_ld * spb) and _can_place("left", b_ld * spb):
+                                _, xr_d, yr_d, xl_d, yl_d = _v17_pose_xy(ld_cnt, bx_l0, hy_l0, mirror_s, 1.08, b_ld, 0.92)
+                                _emit_dot("right", b_ld, xr_d, yr_d, pose_lock=True, vocal_dyn=0.92)
+                                _emit_dot("left", b_ld, xl_d, yl_d, pose_lock=True, vocal_dyn=0.92)
+                                ld_cnt += 1
+                        else:
+                            h_ld = "right" if (ld_cnt % 2 == 0) else "left"
+                            if _can_place(h_ld, b_ld * spb):
+                                _, sxl, syl = _v17_slash_xy(h_ld, ld_cnt, bx_l0, hy_l0, 1.0 if h_ld == "right" else -1.0, 1.04, b_ld, 0.72)
+                                if _emit_dot(h_ld, b_ld, sxl, syl, pose_lock=False, vocal_dyn=0.72):
+                                    prev_single_hand = h_ld
+                                    ld_cnt += 1
+                b_ld += lead_step
+
+        cur_vplan: dict[float, dict[str, Any]] = {}
+        anc_b0 = float(matched_vplan_entry["anc_b0"]) if matched_vplan_entry is not None else float(sec.get("motif_anchor_beat", sb0))
+
+        def _body_v(b_q: float, pitch_v: float = 0.0) -> tuple[float, float, float, float]:
+            # 2番・ラスサビの同一モチーフ群は体幹スウェイ・姿勢高低の位相をアンカーサビに同期させ、
+            # サビ間振り付け軌道再現性 (mP) を構造的に高維持する！
+            if has_vplan and sec_role == "chorus":
+                b_ref = anc_b0 + (b_q - sb0)
+                q_ref = int(np.clip(round(b_ref * 4.0), 0, T - 1))
+            else:
+                b_ref = b_q
+                q_ref = int(np.clip(round(b_q * 4.0), 0, T - 1))
+            qi = int(np.clip(round(b_q * 4.0), 0, T - 1))
+            bx_g = 2.42 if lvl == 4 else (1.96 if lvl == 3 else 1.42)
+            hy_g = 1.58 if lvl == 4 else (1.42 if lvl == 3 else 1.28)
+            bx_cap = 4.30 if lvl == 4 else (3.92 if lvl == 3 else 3.08)
+            # Expert/Master に 4 小節(16拍)周期の大きな左右体幹ステップ波を融合し、棒立ち防止＆全身ステップ感を実現！
+            step_wave_x = (2.50 if lvl == 4 else (1.75 if lvl == 3 else 0.0)) * math.sin(b_ref * math.pi / 16.0)
+            bx_v = float(np.clip((float(bx[q_ref]) * bx_g + step_wave_x) * mirror_s, -bx_cap, bx_cap))
+            hy_v = float(np.clip(float(hy[q_ref]) * hy_g + sec_y_bias * 0.50 + pitch_v * 0.30, -2.05, 1.98))
+            return bx_v, hy_v, float(ry_mod[qi]), float(ly_mod[qi])
+
+        pose_counter = int(sb0 // 4)
+        slash_counter = {"right": 0, "left": 0}
+        rail_arc_k = int(sb0 // 4)
+        active_sp_mode: str | None = None
+        sp_dir_sgn = 1.0 if ((int(sb0 // 4)) % 2 == 0) else -1.0
+        used_saved_keys: set[float] = set()
+        # このボーカルセクションの音節密度 (音節/秒) と曲全体の音節密度:
+        # ゆったりグルーヴ曲（曲全体 <2.05/s または区間 <2.55/s）では歌の合間の裏ビートを Hard/Expert/Master が華麗に拾う！
+        sec_vn_rate = len(sec_vns) / max(1.0, (sb1 - sb0) * spb)
+        is_spacious_vocal_sec = (sec_vn_rate < 2.55)
+        is_spacious_song = (len(vocal_notes_all) / max(1.0, end_beat * spb)) < 2.05
+        is_spacious_he = is_spacious_vocal_sec or is_spacious_song
+
+        for idx_v, vn in enumerate(sel_vns):
+            vb = float(vn["beat"])
+            if vb > end_beat - 0.125:
+                break
+            ti = int(np.clip(round(vb * 4.0), 0, T - 1))
+            end_b_vn = float(vn.get("end_beat", vb + 0.25))
+            sus_b = float(vn.get("sustain_beats", 0.25))
+            dv = float(vn.get("intensity", 0.50))
+            loud_v = float(vn.get("loudness", 0.50))
+            pitch_v = float(vn.get("pitch_norm", 0.0))
+            is_str_vn = bool(vn.get("is_strong", False)) or (dv >= 0.68)
+            is_ph_start = bool(vn.get("is_phrase_start", False))
+            is_ph_end = bool(vn.get("is_phrase_end", False))
+            is_uni = bool(sub_unison[ti]) and float(sub_salience[ti]) >= 0.62
+
+            prev_vb = float(sel_vns[idx_v - 1]["beat"]) if idx_v > 0 else -99.0
+            next_vb = float(sel_vns[idx_v + 1]["beat"]) if (idx_v + 1 < len(sel_vns)) else min(sb1, end_beat)
+            # セクション末尾で歌そのものが境界 sb1 を跨いで伸びる超ロングトーン（例: SAKURA 407->413.5）を
+            # 途中でぶった切らないよう、レール終端だけは曲全体の次音節開始拍を参照する！
+            if idx_v + 1 < len(sel_vns):
+                next_vb_rail = float(sel_vns[idx_v + 1]["beat"])
+            else:
+                next_g = next((float(gv["beat"]) for gv in vocal_notes_all if float(gv["beat"]) > vb + 0.125), end_beat)
+                next_vb_rail = min(end_beat, next_g)
+            dt_prev = (vb - prev_vb) * spb if idx_v > 0 else 9.0
+            dt_next = (next_vb - vb) * spb if (idx_v + 1 < len(sel_vns)) else 9.0
+            gap_to_next_b = max(0.0, next_vb_rail - vb)
+
+            # モチーフ再現ルックアップ（厳密一致優先、なければ ±0.36拍以内の未使用最近傍アンカーキーで骨格継承！）
+            rel_exact = vb - sb0
+            rel_key = round(rel_exact * 8.0) / 8.0
+            saved_m = None
+            if has_vplan:
+                if rel_key in active_vplan and rel_key not in used_saved_keys:
+                    saved_m = active_vplan[rel_key]
+                    used_saved_keys.add(rel_key)
+                else:
+                    near_k = [k for k in active_vplan if k not in used_saved_keys and abs(k - rel_exact) <= 0.36]
+                    if near_k:
+                        best_k = min(near_k, key=lambda k: abs(k - rel_exact))
+                        saved_m = active_vplan[best_k]
+                        used_saved_keys.add(best_k)
+
+            b_x, h_y, rm, lm = _body_v(vb, pitch_v)
+            sp_kind = vocal_special_slot_map.get(int(round(vb * 24.0)))
+            next_sp_kind = vocal_special_slot_map.get(int(round(next_vb * 24.0))) if (idx_v + 1 < len(sel_vns)) else None
+
+            # 緑/黄スペシャルの手衝突防止：青/ピンクと切り替わる直前・直後は 0.22s のマージンを厳守
+            if sp_kind != active_sp_mode:
+                if sp_kind is not None:
+                    # 青/ピンクがまだ busy ならこの音節は通常手へ落として衝突 0 件を保証
+                    if any(vb * spb < hand_busy_until[oh] + 0.20 for oh in ("right", "left", "single", "both")):
+                        sp_kind = None
+                    else:
+                        active_sp_mode = sp_kind
+                        sp_dir_sgn = -sp_dir_sgn
+                        special_phrases_total += 1
+                        if sp_kind == "single":
+                            green_phrases_used += 1
+                        else:
+                            yellow_phrases_used += 1
+                else:
+                    active_sp_mode = None
+
+            # -----------------------------------------------------------------
+            # (V1) 緑 (single) / 黄 (both) ボーカル同期スペシャル音節！
+            # -----------------------------------------------------------------
+            if sp_kind in ("single", "both"):
+                # 次音節が通常色に戻るならレール終了に十分な安全ギャップを確保
+                next_guard_b = max(0.35, 0.22 / spb) if (next_sp_kind != sp_kind) else 0.25
+                max_r_end = min(sb1 - 0.25, end_beat - 0.125, next_vb - next_guard_b)
+                want_sp_rail = (sus_b >= 0.75 or (gap_to_next_b >= 1.25 and is_ph_start)) and (max_r_end >= vb + 0.75)
+                if want_sp_rail:
+                    r_b1 = min(max_r_end, max(vb + 0.75, end_b_vn))
+                    r_b1 = round(r_b1 * 4.0) / 4.0
+                    ctrl_sp = _build_smooth_single_rail(
+                        sp_kind, vb, r_b1, pitch_v, sp_dir_sgn, _body_v, is_special_kind=sp_kind
+                    )
+                    sp_dir_sgn = -sp_dir_sgn
+                    p_step_sp = 2.0 if lvl <= 2 else 1.0
+                    _emit_rail_with_tempo_plots(sp_kind, ctrl_sp, plot_step_beats=p_step_sp, is_hot=is_hot_s)
+                else:
+                    # 短い音節：滑らかな楕円曲線軌道（上下ピンポン往復を完全排除！黄色は |x| >= 1.95 維持）
+                    ang_sp = (idx_v * 1.05) * sp_dir_sgn
+                    if sp_kind == "both":
+                        sx_d = float(np.clip(3.25 * math.cos(ang_sp) + b_x * 0.25, -4.25, 4.25))
+                        if abs(sx_d) < 1.95:
+                            sx_d = math.copysign(2.25, sx_d if abs(sx_d) > 0.05 else sp_dir_sgn)
+                        sy_d = float(np.clip(h_y * 0.55 + 1.75 * math.sin(ang_sp), -2.25, 2.65))
+                    else:
+                        sx_d = float(np.clip(b_x * 0.50 + 3.10 * math.cos(ang_sp), -4.35, 4.35))
+                        sy_d = float(np.clip(h_y * 0.60 + 1.85 * math.sin(ang_sp), -2.30, 2.75))
+                    _emit_dot(sp_kind, vb, sx_d, sy_d, pose_lock=False, vocal_dyn=dv)
+                continue
+
+            # -----------------------------------------------------------------
+            # (V2) ボーカル・ロングトーン音節 → ジャスト伸び長レール表現！
+            #      （次音節を絶対に邪魔しない安全終端 + Expert/Master では片手レール＋反対手独立打ち！）
+            # -----------------------------------------------------------------
+            next_is_sp = (next_sp_kind is not None)
+            rail_gap_guard = max(0.35, 0.24 / spb) if next_is_sp else (0.25 if lvl >= 3 else 0.35)
+            max_rail_end = min(end_beat - 0.125, next_vb_rail - rail_gap_guard)
+            # 伸びる音節 (sustain >= 0.95拍、または >=0.75拍かつ次音節まで >=1.0拍空き) を綺麗にレール化！
+            # Normal ではゆとりある音節も滑らかなショートリボンにして railCov>=32% を自然達成！
+            # ただしサビ冒頭16拍のモチーフ再現窓ではアンカーがドットだった拍を勝手にレール化しない！
+            in_motif_head_v = (sec_role == "chorus") and (rel_exact < 16.0)
+            anc_is_dot = bool(has_vplan and in_motif_head_v and saved_m is not None and saved_m.get("kind") in ("pose", "slash", "cross"))
+            anc_is_rail = bool(has_vplan and in_motif_head_v and saved_m is not None and saved_m.get("kind") in ("single_rail", "dual_rail"))
+            is_long_here = (
+                (not anc_is_dot)
+                and (
+                    anc_is_rail
+                    or (sus_b >= 0.95)
+                    or (sus_b >= 0.75 and gap_to_next_b >= 1.00)
+                    or (is_hot_s and lvl == 4 and sus_b >= 0.62 and gap_to_next_b >= 0.90)
+                    or (lvl == 1 and sus_b >= 0.38 and gap_to_next_b >= 0.85)
+                    or (lvl == 2 and sus_b >= 0.65 and gap_to_next_b >= 1.25)
+                )
+            )
+            can_rail_here = is_long_here and (max_rail_end >= vb + 0.72)
+
+            if can_rail_here:
+                r_target_end = max(vb + (1.25 if lvl == 1 else 0.75), end_b_vn + (0.35 if lvl == 1 else 0.0))
+                r_b1 = min(max_rail_end, r_target_end)
+                r_b1 = round(r_b1 * 4.0) / 4.0
+                if (r_b1 - vb) >= 0.72:
+                    rail_arc_k += 1
+                    rot_r = (1.0 if (rail_arc_k % 2 == 0) else -1.0) * mirror_s
+                    n_seg = max(3, int(round((r_b1 - vb) * 2.0)))
+                    ang_span = (0.76 if lvl >= 3 else 0.68) * math.pi
+                    q_a0 = (rail_arc_k * 0.74 * math.pi) * rot_r
+                    rad_x_v = {1: 3.15, 2: 4.10, 3: 4.45, 4: 4.50}[lvl]
+                    rad_y_v = {1: 1.95, 2: 2.65, 3: 3.00, 4: 3.12}[lvl]
+
+                    use_dual_rail = (
+                        (saved_m is not None and saved_m.get("kind") == "dual_rail")
+                        or (
+                            (saved_m is None or saved_m.get("kind") != "single_rail")
+                            and (
+                                (lvl == 1 and is_hot_s and is_str_vn and (rail_arc_k % 2 == 0))
+                                or (lvl == 2 and is_hot_s and is_str_vn and (not is_spacious_song) and (rail_arc_k % 2 == 0))
+                            )
+                        )
+                    )
+                    if use_dual_rail and (not _can_place("right", vb * spb) or not _can_place("left", vb * spb)):
+                        use_dual_rail = False
+
+                    p_step_v = (
+                        4.0 if is_calm_s
+                        else (
+                            (1.5 if is_hot_s else 3.0) if lvl == 1
+                            else (((1.0 if in_motif_head_v else 0.75) if is_hot_s else 3.0) if lvl == 2 else ((0.50 if is_hot_s else 2.50) if lvl == 3 else (0.50 if is_hot_s else (0.75 if is_spacious_vocal_sec else 1.50))))
+                        )
+                    )
+
+                    anc_rxy = None
+                    if has_vplan and in_motif_head_v and saved_m is not None and ("rx0" in saved_m):
+                        anc_rxy = (float(saved_m["rx0"]) * mirror_s, float(saved_m["ry0"]))
+
+                    if use_dual_rail:
+                        # 両手平行リボンも右手の C1 連続滑らか曲線を生成し、左手を平行ミラーに配置して急折り返しを根絶！
+                        ctrl_rr = _build_smooth_single_rail("right", vb, r_b1, pitch_v, rot_r, _body_v, anchor_xy=anc_rxy)
+                        ctrl_rl = []
+                        for bq_c, xr_c, yr_c in ctrl_rr:
+                            bx_c, _, _, _ = _body_v(bq_c, pitch_v)
+                            xl_c = float(np.clip(xr_c - 2.35, -4.35, xr_c - 1.35))
+                            if xr_c < 1.25:
+                                xr_c_adj = float(np.clip(bx_c * 0.6 + 1.55, 0.85, 4.35))
+                                xl_c = float(np.clip(xr_c_adj - 2.45, -4.35, -0.35))
+                            ctrl_rl.append((bq_c, round(xl_c, 3), yr_c))
+                        ok_rr, _ = _emit_rail_with_tempo_plots("right", ctrl_rr, plot_step_beats=p_step_v, is_hot=is_hot_s)
+                        ok_rl, _ = _emit_rail_with_tempo_plots("left", ctrl_rl, plot_step_beats=p_step_v, is_hot=is_hot_s)
+                        if ok_rr or ok_rl:
+                            saliency_stats["vocal_longtone_rails"] += 1
+                            if save_as_vplan:
+                                cur_vplan[rel_key] = {"kind": "dual_rail", "rx0": ctrl_rr[0][1], "ry0": ctrl_rr[0][2]}
+                    else:
+                        if saved_m and saved_m.get("kind") == "single_rail":
+                            pref_rh = str(saved_m.get("hand", "right"))
+                            if mirror_s < 0:
+                                pref_rh = "left" if pref_rh == "right" else "right"
+                        else:
+                            pref_rh = prev_single_hand if (prev_single_run < 2 and _can_place(prev_single_hand, vb * spb)) else ("left" if prev_single_hand == "right" else "right")
+                        alt_rh = "left" if pref_rh == "right" else "right"
+                        rail_h = pref_rh if _can_place(pref_rh, vb * spb) else alt_rh
+                        beat_h = "left" if rail_h == "right" else "right"
+                        r_sgn = 1.0 if rail_h == "right" else -1.0
+                        ctrl_one = _build_smooth_single_rail(rail_h, vb, r_b1, pitch_v, r_sgn, _body_v, anchor_xy=anc_rxy)
+                        ok_1, r_end_act = _emit_rail_with_tempo_plots(rail_h, ctrl_one, plot_step_beats=p_step_v, is_hot=is_hot_s)
+                        if ok_1:
+                            saliency_stats["vocal_longtone_rails"] += 1
+                            prev_single_hand = rail_h
+                            prev_single_run = 1
+                            if save_as_vplan:
+                                cur_vplan[rel_key] = {"kind": "single_rail", "hand": rail_h, "rx0": ctrl_one[0][1], "ry0": ctrl_one[0][2]}
+                            # ★ v18+v20 両手独立（rail_plus_hits）: ロングトーン走行中に裏の「実物理楽器アタック」のみ反対手大空間スラッシュ！
+                            #   （次の本命ボーカル音節を押し出さないよう 0.50 拍手前で安全停止！）
+                            min_r_for_ind = 0.50 if lvl == 4 else (0.75 if (lvl == 3 or (lvl == 2 and is_hot_s and is_spacious_he)) else (2.00 if lvl == 1 else 0.95))
+                            if (r_end_act - vb) >= min_r_for_ind and (not is_calm_s):
+                                max_ind = {
+                                    1: 1 if is_hot_s else 0,
+                                    2: (7 if is_spacious_he else 3) if is_hot_s else 0,
+                                    3: (6 if is_spacious_he else 2) if is_hot_s else (1 if is_spacious_song else 0),
+                                    4: 18 if is_hot_s else (12 if is_spacious_vocal_sec else 3),
+                                }[lvl]
+                                is_long_chorus_r = is_hot_s and ((r_end_act - vb) >= 1.25)
+                                min_ind_sep_b = (
+                                    1.0 if (lvl == 1 or (not is_hot_s and not (lvl == 4 and is_spacious_vocal_sec)))
+                                    else ((0.375 if is_spacious_song else 0.50) if (lvl == 4 and is_hot_s) else ((0.50 if is_spacious_song else 0.75) if lvl == 4 else (0.50 if (lvl == 3 and is_long_chorus_r and is_spacious_he) else 0.75)))
+                                )
+                                ind_lo = math.ceil((vb + (0.25 if ((lvl == 4 and (is_hot_s or is_spacious_song)) or (lvl == 2 and is_spacious_song and is_hot_s)) else 0.42)) * 4.0) / 4.0
+                                ind_lim = min(r_end_act - (0.06 if (lvl == 4 and (is_hot_s or is_spacious_song)) else 0.16), next_vb_rail - 0.50)
+                                # 0.5拍基本（Expert/Masterサビは0.25拍も探索）から真の楽器物理アタックのみ収集！
+                                ind_scan_step = 0.25 if (lvl == 4 or (lvl == 3 and is_hot_s)) else 0.50
+                                if ind_scan_step >= 0.50:
+                                    ind_lo = math.ceil(ind_lo * 2.0) / 2.0
+                                ind_cands: list[tuple[float, float]] = []
+                                b_sc = ind_lo
+                                while b_sc <= ind_lim + 1e-4:
+                                    ti_in = int(np.clip(round(b_sc * 4.0), 0, T - 1))
+                                    if not is_rest[ti_in]:
+                                        inst_in = max(
+                                            float(sub_drm[ti_in]),
+                                            float(sub_kick[ti_in]),
+                                            float(sub_snare[ti_in]),
+                                            0.90 * float(sub_gtr[ti_in]),
+                                            0.88 * float(sub_lead[ti_in]),
+                                            0.82 * float(sub_bas[ti_in]),
+                                        )
+                                        is_int_in = abs(b_sc - round(b_sc)) <= 0.02
+                                        if has_v18_discrete_stems:
+                                            # v18厳格ルール: 実際に楽器物理アタックがある拍のみ！（Masterは全実アタックをフル活用）
+                                            inst_cut_in = 0.18 if lvl == 4 else 0.28
+                                            has_inst_hit = bool(sub_real_atk[ti_in]) and (inst_in >= inst_cut_in or bool(sub_unison[ti_in]))
+                                        else:
+                                            has_inst_hit = is_int_in or (lvl == 4) or float(sub_drm[ti_in]) >= 0.42 or bool(sub_unison[ti_in])
+                                        if has_inst_hit:
+                                            sc_in = inst_in + (0.20 if bool(sub_unison[ti_in]) else 0.0) + (0.08 if is_int_in else 0.0)
+                                            ind_cands.append((sc_in, round(b_sc, 4)))
+                                    b_sc += ind_scan_step
+                                ind_cands.sort(reverse=True)
+                                ind_picked: list[float] = []
+                                for _, b_pick_in in ind_cands:
+                                    if len(ind_picked) >= max_ind:
+                                        break
+                                    if all(abs(b_pick_in - pb_i) >= min_ind_sep_b - 1e-4 for pb_i in ind_picked):
+                                        ind_picked.append(b_pick_in)
+                                for b_ind in sorted(ind_picked):
+                                    bx_i, hy_i, _, _ = _body_v(b_ind, pitch_v)
+                                    slash_counter[beat_h] += 1
+                                    dv_in = max(0.66, dv * 0.92)
+                                    amp_in = (1.18 if lvl == 4 else (1.06 if lvl == 3 else (1.04 if lvl == 2 else 1.00))) * amp_mod_sec
+                                    _, sx_i, sy_i = _v17_slash_xy(
+                                        beat_h, slash_counter[beat_h], bx_i, hy_i, -r_sgn, amp_in, b_ind, dv_in
+                                    )
+                                    if beat_h == "right":
+                                        sx_i = max(sx_i, 0.75)
+                                    else:
+                                        sx_i = min(sx_i, -0.75)
+                                    _emit_dot(beat_h, b_ind, sx_i, sy_i, pose_lock=False, vocal_dyn=dv_in)
+                    continue
+
+            # -----------------------------------------------------------------
+            # (V3) ボーカル・ドット音節 → 真の声量強弱 (dv / is_str_vn) ＆ 2〜3音語感刻み完全連動！
+            # -----------------------------------------------------------------
+            is_burst_lead = (dt_next <= 0.135) and (not is_str_vn)
+            is_burst_land = (dt_prev <= 0.135) and (dt_next > 0.135)
+            is_soft_vn = (dv < 0.44) and (not is_str_vn) and (not is_uni)
+
+            # 両手決めポーズ発火条件（平歌は引き算＝突出強拍のみ、サビで一気に両手解放して緩急＆4段階階段を最大化！）
+            min_dbl_dt = (0.082 if is_hot_s else 0.110) if lvl == 4 else ((0.145 if is_hot_s else 0.175) if lvl == 3 else (((0.155 if is_spacious_he else 0.175) if is_hot_s else 0.20) if lvl == 2 else (0.32 if is_spacious_song else 0.44)))
+            want_dbl_v = (
+                (not is_soft_vn)
+                and ((not is_burst_lead) or (lvl == 4 and is_hot_s and dv >= 0.44))
+                and (dt_prev >= min_dbl_dt)
+                and _can_place("right", vb * spb)
+                and _can_place("left", vb * spb)
+                and (
+                    (is_hot_s and is_str_vn)
+                    or (has_vplan and in_motif_head_v and saved_m is not None and saved_m.get("kind") == "pose")
+                    or (is_hot_s and is_uni and dv >= 0.44 and lvl >= 2)
+                    or (is_hot_s and is_burst_land and lvl >= 3 and dv >= 0.46)
+                    or (is_hot_s and lvl == 4 and dv >= 0.44)
+                    or (is_hot_s and lvl == 3 and dv >= (0.45 if is_spacious_song else 0.50) and (not (has_vplan and in_motif_head_v and saved_m is not None and saved_m.get("kind") == "slash")))
+                    or (is_hot_s and lvl == 2 and dv >= 0.48)
+                    or ((not is_hot_s) and (not is_calm_s) and (
+                        (lvl == 4 and (
+                            (is_spacious_song and (is_str_vn or dv >= 0.44 or is_uni))
+                            or ((not is_spacious_song) and is_str_vn and dv >= 0.74)
+                        ))
+                        or (lvl != 4 and is_str_vn and dv >= 0.84)
+                    ))
+                )
+            )
+            if is_calm_s and not (is_str_vn and (is_ph_start or is_ph_end) and dv >= 0.84):
+                want_dbl_v = False
+
+            # Normal/Hard/Expert の平歌はコンパクト・サビは大開放に振って音楽エネルギー相関をさらに鮮明化！
+            diff_amp_s = ({1: 1.03, 2: 1.14, 3: 1.12, 4: 1.22}[lvl] * (1.16 if is_hot_s else (0.76 if is_calm_s else (0.80 if lvl <= 3 else 0.88)))) * amp_mod_sec
+
+            if want_dbl_v:
+                # Hard 以上で予算内＆直近 1.35s にクロスなし＆サビ冒頭16拍(モチーフ比較窓)以外なら 1 発アクセントクロス！
+                can_cross_v = (
+                    prof["allow_cross"]
+                    and (not in_motif_head_v)
+                    and cross_accents_used < cross_accent_budget
+                    and (not is_calm_s)
+                    and (vb * spb - vocal_last_cross_t[0]) >= (1.20 if lvl == 2 else 1.35)
+                    and dt_prev >= 0.18
+                    and dt_next >= 0.16
+                    and (is_str_vn or is_ph_end or is_hot_s)
+                    and ((lvl == 2 and cross_accents_used < 5) or (pose_counter % 2 == 1))
+                )
+                if can_cross_v:
+                    cross_accents_used += 1
+                    vocal_last_cross_t[0] = vb * spb
+                    right_over = (cross_accents_used % 2 == 0)
+                    cx_cr = float(np.clip(b_x * 0.72, -1.55, 1.55))
+                    xr_cr = cx_cr - 1.55
+                    xl_cr = cx_cr + 1.55
+                    yr_cr = float(np.clip(h_y * 0.50 + (1.42 if right_over else -1.42), -2.35, 2.85))
+                    yl_cr = float(np.clip(h_y * 0.50 + (-1.42 if right_over else 1.42), -2.35, 2.85))
+                    _emit_dot("right", vb, xr_cr, yr_cr, allow_cross_here=True, pose_lock=True, vocal_dyn=max(dv, 0.85))
+                    _emit_dot("left", vb, xl_cr, yl_cr, allow_cross_here=True, pose_lock=True, vocal_dyn=max(dv, 0.85))
+                    pose_counter += 1
+                    if save_as_vplan:
+                        cur_vplan[rel_key] = {"kind": "cross"}
+                else:
+                    eff_dv_p = max(dv, 0.85)
+                    used_anc_p = False
+                    if has_vplan and in_motif_head_v and saved_m and saved_m.get("kind") == "pose" and ("xr" in saved_m):
+                        txr = float(saved_m["xr"]) * mirror_s
+                        tyr = float(saved_m["yr"])
+                        txl = float(saved_m["xl"]) * mirror_s
+                        tyl = float(saved_m["yl"])
+                        if mirror_s < 0:
+                            txr, tyr, txl, tyl = txl, tyl, txr, tyr
+                        wxr, wyr = wall_safe_xy("right", vb, txr, tyr, walls, spb)
+                        wxl, wyl = wall_safe_xy("left", vb, txl, tyl, walls, spb)
+                        if wxr >= wxl + 0.90:
+                            st_pr = _v17_last_hand_state("right")
+                            st_pl = _v17_last_hand_state("left")
+                            ok_pr = (st_pr is None) or (vb * spb - st_pr[0]) <= 0.04 or (math.hypot(wxr - st_pr[1], wyr - st_pr[2]) / max(0.05, vb * spb - st_pr[0])) <= max_v * 0.96
+                            ok_pl = (st_pl is None) or (vb * spb - st_pl[0]) <= 0.04 or (math.hypot(wxl - st_pl[1], wyl - st_pl[2]) / max(0.05, vb * spb - st_pl[0])) <= max_v * 0.96
+                            if ok_pr and ok_pl:
+                                chosen_pid = int(saved_m.get("pose_idx", 0))
+                                xr_p, yr_p, xl_p, yl_p = wxr, wyr, wxl, wyl
+                                used_anc_p = True
+                    if not used_anc_p:
+                        locked_p = None
+                        if saved_m and saved_m.get("kind") == "pose":
+                            lp_i = int(saved_m["pose_idx"])
+                            if mirror_s < 0 and lp_i in (1, 3):
+                                lp_i = 4 - lp_i
+                            elif mirror_s < 0 and lp_i in (4, 5):
+                                lp_i = 9 - lp_i
+                            locked_p = lp_i
+                        chosen_pid, xr_p, yr_p, xl_p, yl_p = _v17_pose_xy(
+                            pose_counter,
+                            b_x,
+                            h_y,
+                            mirror_s,
+                            diff_amp_s,
+                            vb,
+                            eff_dv_p,
+                            locked_idx=locked_p,
+                        )
+                    pose_counter += 1
+                    _emit_dot("right", vb, xr_p, yr_p + 0.06 * rm, pose_lock=True, vocal_dyn=eff_dv_p)
+                    _emit_dot("left", vb, xl_p, yl_p + 0.06 * lm, pose_lock=True, vocal_dyn=eff_dv_p)
+                    if is_uni:
+                        saliency_stats["unison_double_hits"] += 1
+                    if save_as_vplan:
+                        cur_vplan[rel_key] = {"kind": "pose", "pose_idx": chosen_pid, "xr": xr_p, "yr": yr_p, "xl": xl_p, "yl": yl_p}
+            else:
+                if dt_prev <= 0.135:
+                    other_h = "left" if prev_single_hand == "right" else "right"
+                    h_pick = other_h if _can_place(other_h, vb * spb, is_stream=True) else prev_single_hand
+                    prev_single_run = 1
+                else:
+                    max_same = 3 if lvl in (1, 2, 4) else 2
+                    if saved_m and saved_m.get("kind") == "slash":
+                        sh = str(saved_m["hand"])
+                        if mirror_s < 0:
+                            sh = "left" if sh == "right" else "right"
+                        h_pick = sh if _can_place(sh, vb * spb) else ("left" if sh == "right" else "right")
+                        prev_single_run = 1 if h_pick != prev_single_hand else (prev_single_run + 1)
+                    elif prev_single_run < max_same and _can_place(prev_single_hand, vb * spb) and (not (is_ph_start and prev_single_run >= 2)):
+                        h_pick = prev_single_hand
+                        prev_single_run += 1
+                    else:
+                        other_h = "left" if prev_single_hand == "right" else "right"
+                        h_pick = other_h if _can_place(other_h, vb * spb) else prev_single_hand
+                        prev_single_run = 1 if h_pick != prev_single_hand else (prev_single_run + 1)
+                prev_single_hand = h_pick
+                slash_counter[h_pick] += 1
+
+                eff_dv_s = min(dv, 0.36) if is_burst_lead else (max(dv, 0.85) if (is_burst_land or is_str_vn) else dv)
+                used_anc_sl = False
+                if has_vplan and in_motif_head_v and saved_m and saved_m.get("kind") == "slash" and ("sx" in saved_m):
+                    tx_a = float(saved_m["sx"]) * mirror_s
+                    ty_a = float(saved_m["sy"])
+                    sx_a, sy_a = wall_safe_xy(h_pick, vb, tx_a, ty_a, walls, spb)
+                    st_a = _v17_last_hand_state(h_pick)
+                    if st_a is None or (vb * spb - st_a[0]) <= 0.04 or (math.hypot(sx_a - st_a[1], sy_a - st_a[2]) / max(0.05, vb * spb - st_a[0])) <= max_v * 0.95:
+                        chosen_sl, sx_v, sy_v = int(saved_m.get("slash_idx", 0)), sx_a, sy_a
+                        used_anc_sl = True
+                if not used_anc_sl:
+                    locked_sl = int(saved_m["slash_idx"]) if (saved_m and saved_m.get("kind") == "slash" and (eff_dv_s >= 0.44)) else None
+                    chosen_sl, sx_v, sy_v = _v17_slash_xy(
+                        h_pick,
+                        slash_counter[h_pick],
+                        b_x,
+                        h_y,
+                        (1.0 if h_pick == "right" else -1.0) * mirror_s,
+                        diff_amp_s,
+                        vb,
+                        eff_dv_s,
+                        locked_idx=locked_sl,
+                    )
+                _emit_dot(
+                    h_pick,
+                    vb,
+                    sx_v,
+                    sy_v + 0.06 * (rm if h_pick == "right" else lm),
+                    is_stream=(dt_prev <= 0.135 or is_burst_lead),
+                    pose_lock=used_anc_sl,
+                    vocal_dyn=eff_dv_s,
+                )
+                if save_as_vplan:
+                    cur_vplan[rel_key] = {"kind": "slash", "hand": h_pick, "slash_idx": chosen_sl, "sx": sx_v, "sy": sy_v}
+
+            # -----------------------------------------------------------------
+            # (V4) 息継ぎ無歌ギャップでの裏楽器バトンタッチ（厳密実アタック限定＆本命音節押し出し防止！）
+            #      次の本命ボーカル音節の 0.50 拍手前で厳格停止し、狭い隙間への割り込みによる歌頭消滅を根絶！
+            # -----------------------------------------------------------------
+            silence_gap_b = next_vb - max(vb + 0.25, end_b_vn)
+            allow_verse_bg = (lvl == 4 and is_spacious_song and (not is_calm_s))
+            min_bg_gap = 0.90 if (lvl == 4 and is_hot_s) else (1.00 if (lvl == 4 and is_spacious_song) else (0.95 if (lvl == 3 and is_hot_s) else ((0.95 if is_spacious_he else 1.15) if is_hot_s else 1.25)))
+            if ((lvl >= 2 and is_hot_s) or allow_verse_bg) and (not is_calm_s) and silence_gap_b >= min_bg_gap and (not next_is_sp):
+                bg_scan_step = 0.25 if (lvl == 4 and (is_hot_s or is_spacious_song)) else 0.50
+                gap_lo_b = math.ceil((max(vb + 0.35, end_b_vn) + 0.25) / bg_scan_step) * bg_scan_step
+                gap_hi_b = min(sb1 - 0.35, next_vb - 0.50)
+                if gap_lo_b <= gap_hi_b:
+                    max_bg = (22 if (lvl == 4 and is_hot_s) else (12 if lvl == 4 else (7 if lvl == 3 else (6 if is_spacious_he else 4))))
+                    inst_th = 0.22 if lvl == 4 else (0.48 if lvl == 3 else 0.50)
+                    bg_cands: list[tuple[float, float]] = []
+                    bg_b = gap_lo_b
+                    while bg_b <= gap_hi_b + 1e-4:
+                        ti_bg = int(np.clip(round(bg_b * 4.0), 0, T - 1))
+                        real_bg_ok = (not has_v18_discrete_stems) or bool(sub_real_atk[ti_bg])
+                        if (not is_rest[ti_bg]) and (not sub_voc_sounding[ti_bg]) and real_bg_ok:
+                            inst_sc = max(float(sub_drm[ti_bg]), float(sub_gtr[ti_bg]), float(sub_lead[ti_bg]), 0.85 * float(sub_bas[ti_bg]))
+                            if inst_sc >= inst_th or bool(sub_unison[ti_bg]):
+                                bg_cands.append((inst_sc + (0.15 if bool(sub_unison[ti_bg]) else 0.0), round(bg_b, 4)))
+                        bg_b += bg_scan_step
+                    bg_cands.sort(reverse=True)
+                    bg_picked: list[float] = []
+                    min_bg_sep = (0.375 if (lvl == 4 and is_spacious_song) else 0.50) if (lvl == 4 and (is_hot_s or is_spacious_song)) else (0.75 if (lvl >= 3 or (lvl == 2 and is_spacious_he)) else 1.00)
+                    for _, cb_g in bg_cands:
+                        if len(bg_picked) >= max_bg:
+                            break
+                        if all(abs(cb_g - pb_g) >= min_bg_sep - 1e-4 for pb_g in bg_picked):
+                            bg_picked.append(cb_g)
+                    for cb_g in sorted(bg_picked):
+                        ti_cb = int(np.clip(round(cb_g * 4.0), 0, T - 1))
+                        bx_g, hy_g, _, _ = _body_v(cb_g, 0.0)
+                        want_bg_dbl = (
+                            (is_hot_s or (lvl == 4 and is_spacious_song))
+                            and _can_place("right", cb_g * spb)
+                            and _can_place("left", cb_g * spb)
+                            and (
+                                (lvl == 4 and (bool(sub_unison[ti_cb]) or float(sub_drm[ti_cb]) >= 0.38 or float(sub_bas[ti_cb]) >= 0.42 or float(sub_gtr[ti_cb]) >= 0.42))
+                                or (lvl == 3 and (bool(sub_unison[ti_cb]) or float(sub_drm[ti_cb]) >= 0.54))
+                                or (lvl == 2 and (bool(sub_unison[ti_cb]) or (is_spacious_he and (float(sub_drm[ti_cb]) >= 0.52 or float(sub_bas[ti_cb]) >= 0.55))))
+                            )
+                        )
+                        if want_bg_dbl:
+                            _, xrg, yrg, xlg, ylg = _v17_pose_xy(pose_counter, bx_g, hy_g, mirror_s, diff_amp_s, cb_g, 0.90)
+                            pose_counter += 1
+                            _emit_dot("right", cb_g, xrg, yrg, pose_lock=False, vocal_dyn=0.90)
+                            _emit_dot("left", cb_g, xlg, ylg, pose_lock=False, vocal_dyn=0.90)
+                        else:
+                            h_bg = "left" if prev_single_hand == "right" else "right"
+                            if _can_place(h_bg, cb_g * spb):
+                                slash_counter[h_bg] += 1
+                                _, sxg, syg = _v17_slash_xy(h_bg, slash_counter[h_bg], bx_g, hy_g, 1.0 if h_bg == "right" else -1.0, diff_amp_s, cb_g, 0.68)
+                                if _emit_dot(h_bg, cb_g, sxg, syg, pose_lock=False, vocal_dyn=0.68):
+                                    prev_single_hand = h_bg
+                                    prev_single_run = 1
+
+        if save_as_vplan:
+            for rk_s in cur_vplan_seed_rels:
+                cur_vplan.setdefault(rk_s, {"kind": "beat_only"})
+            if cur_vplan:
+                motif_vocal_plan.setdefault(gid, []).append(
+                    {"anc_b0": sb0, "head_vec": head_vec_this, "plan": cur_vplan}
+                )
+
+        # セクション内に重なった編曲イベントを統計反映（reverse_cymbal / break_stop / fill_in 等）
+        for ai_ev, aev in enumerate(arr_primaries):
+            if ai_ev in used_arr_ids:
+                continue
+            es, ee, er = float(aev["start_beat"]), float(aev["end_beat"]), float(aev["resolve_beat"])
+            if sb0 - 0.5 <= er <= sb1 + 0.5 or (min(sb1, ee) - max(sb0, es)) >= 2.0:
+                used_arr_ids.add(ai_ev)
+                arr_applied.append({"type": str(aev["type"]), "beat": round(es, 2), "resolve_beat": round(er, 2), "action": "vocal_synced_arr"})
+
     for sec in eff_sections:
         sb0 = float(sec["beat_start"])
         sb1 = min(end_beat, float(sec["beat_end"]))
@@ -1418,6 +2995,25 @@ def _decode_difficulty_v12(
         is_final_ch = bool(sec.get("is_final_chorus", False))
         is_hot_sec = sec_role in ("chorus", "solo") or (sec_role == "outro" and outro_intensity == "high")
         is_calm_sec = sec_role in ("intro", "break", "drop_chorus") or (sec_role == "outro" and outro_intensity != "high")
+
+        # ★ v17: 真のボーカル主役セクションのみボーカル音節楽譜駆動デコーダへルーティング！
+        #   （イントロ・間奏・ベース/ギターソロ・アウトロ・フェードアウト帯など歌がまばらな区間は楽器主役4拍エンジンを使用）
+        sec_in_fade = (ending_type == "fade_out") and (sb0 >= fade_start_beat - 0.5)
+        sec_prim_st = str(sec.get("primary_stem", ""))
+        sec_voc_r = float(sec.get("vocal_ratio", 0.0))
+        sec_dur_s = max(1.0, (sb1 - sb0) * spb)
+        if has_v17_vocals and (not sec_in_fade):
+            sec_vnotes = [
+                vn for vn in vocal_notes_all
+                if (sb0 - 0.125) <= float(vn["beat"]) < (sb1 - 0.125)
+            ]
+            is_true_vocal_sec = (
+                len(sec_vnotes) >= 4
+                and (sec_prim_st == "vocals" or sec_voc_r >= 0.35 or (len(sec_vnotes) / sec_dur_s) >= 0.85)
+            )
+            if is_true_vocal_sec:
+                _emit_vocal_section_v17(sec, sb0, sb1, sec_vnotes)
+                continue
 
         # このセクションを 4 拍フレーズ単位で展開（セクション頭起点だから 1番サビと2番サビの位相が 100% 揃う！）
         n_ph_sec = max(1, int(math.ceil((sb1 - sb0) / 4.0)))
@@ -1441,6 +3037,10 @@ def _decode_difficulty_v12(
             mean_i = float(i_rank[s0:s1].mean())
             is_hot = is_hot_sec or mean_i >= 0.74 or e_norm >= 0.78
             is_calm = is_calm_sec or e_norm < 0.28
+            # v17: Expert/Master の本編ベース・グルーヴ・インスト区間（フェードアウト帯除く・中エネルギー以上）は
+            # 静寂扱いせず、キレある 8 分グルーヴを維持して SAKURA 等インスト比重の高い曲の NPS 落ち込みを解消！
+            if lvl >= 3 and (not sec_in_fade) and mean_e >= 0.43 and sec_role in ("verse", "outro"):
+                is_calm = False
             is_first_of_sec = (k_ph == 0)
             is_last_of_sec = (k_ph == n_ph_sec - 1)
             sec_starts_drop = bool(sec.get("starts_with_drop", False)) and is_first_of_sec
@@ -1458,13 +3058,19 @@ def _decode_difficulty_v12(
                 any(
                     float(sp.get("end_beat", -1.0)) > pb0 + 0.50
                     and float(sp.get("start_beat", 9999.0)) < pb1 - 0.50
-                    and float(sp.get("duration_beats", 0.0)) >= (1.0 if is_demucs_6s else 2.5)
-                    and float(sp.get("strength", 0.0)) >= (0.28 if is_demucs_6s else 0.48)
+                    and float(sp.get("duration_beats", 0.0)) >= (1.50 if is_demucs_6s else 2.5)
+                    and float(sp.get("strength", 0.0)) >= (0.34 if is_demucs_6s else 0.48)
                     for sp in vocal_sustain_spans
                 )
-                or (is_demucs_6s and focus_stem == "vocals" and float(np.max(sub_sustain_b[s0:s1])) >= 1.25)
+                or (is_demucs_6s and focus_stem == "vocals" and float(np.max(sub_sustain_b[s0:s1])) >= 1.75)
             )
-            has_inst_sustain = is_demucs_6s and (focus_stem in ("guitar", "lead")) and float(np.max(sub_sustain_b[s0:s1])) >= 1.25
+            has_inst_sustain = is_demucs_6s and (focus_stem in ("guitar", "lead")) and float(np.max(sub_sustain_b[s0:s1])) >= 1.50
+
+            # v16: fade_out 型エンディングのドラム終了〜フィニッシュ区間では静かな余韻を壊さず引き算展開へ移行！
+            in_fade_out_tail = (ending_type == "fade_out") and (pb0 >= fade_start_beat - 0.5)
+            if in_fade_out_tail:
+                is_hot = False
+                is_calm = True
 
             # ---- (4-1) 王道パターン決定（2回目以降の同一モチーフセクションはブループリント＋重心も完全継承！）----
             sec_y_bias = -0.95 if is_calm else (0.65 if is_hot else -0.10)
@@ -1495,12 +3101,10 @@ def _decode_difficulty_v12(
                         pat = "CLIMAX_ARC_STREAM"
                 elif var_mode == "drop_whisper":
                     pat = "BUILDUP_LOW_RAIL"
-                # 2回目以降のモチーフ継承でもアクセントクロス・ストリーム上限を厳守（過剰複製防止）
+                # 2回目以降のモチーフ継承でアクセントクロス上限だけ厳守（v15決めポーズ骨格は2番・ラスサビでも忠実再現！）
                 if pat in ("LINE_ACCENT_CROSS", "CLOSE_SWING_ACCENT_CROSS") and (
                     (not prof["allow_cross"]) or cross_accents_used >= cross_accent_budget
                 ):
-                    pat = "MELODY_DUAL_RIBBON"
-                if pat == "CLIMAX_ARC_STREAM" and stream_bursts_used >= ({1: 0, 2: 9, 3: 16, 4: 30}[lvl]):
                     pat = "MELODY_DUAL_RIBBON"
             else:
                 arc_dir = 1.0 if ((k_ph + int(sb0 // 4)) % 2 == 0) else -1.0
@@ -1513,18 +3117,17 @@ def _decode_difficulty_v12(
                 spec_cap_g = {1: 6, 2: 7, 3: 8 if is_mid_bpm else 8, 4: 11 if is_mid_bpm else 9}[lvl]
                 # 128 BPM EDM の Expert/Master ではサビ(ドロップ)を16分爆発に集中し、黄色/緑リボンは非サビの歌区間を優先！
                 allow_spec_here = not (is_mid_bpm and lvl >= 3 and sec_role == "chorus")
-                want_yellow = (
+                want_yellow_cand = (
                     allow_spec_here
                     and (not wall_near_head)
                     and (not is_first_of_sec)
                     and (yellow_phrases_used < spec_cap_y)
                     and (k_ph % 3 == 1 or (is_hot and (mean_sus >= 0.32 or (is_demucs_6s and has_voc_longtone)) and k_ph % 3 == 2) or (is_mid_bpm and lvl >= 3 and k_ph % 2 == 0))
                 )
-                want_green = (
+                want_green_cand = (
                     allow_spec_here
                     and (not wall_near_head)
                     and (not is_first_of_sec)
-                    and (not want_yellow)
                     and (green_phrases_used < spec_cap_g)
                     and (
                         k_ph % 3 == 2
@@ -1533,15 +3136,28 @@ def _decode_difficulty_v12(
                         or (is_mid_bpm and lvl == 1 and green_phrases_used < 4 and k_ph % 2 == 1)
                     )
                 )
+                if want_yellow_cand and want_green_cand:
+                    want_yellow = yellow_phrases_used <= green_phrases_used
+                    want_green = not want_yellow
+                else:
+                    want_yellow = want_yellow_cand
+                    want_green = want_green_cand
 
                 bx_cap = 3.60 if lvl == 4 else (3.35 if lvl == 3 else 2.85)
-                bx_ref_init = float(np.clip(float(bx[s0:s1].mean()) * (1.60 if lvl == 4 else 1.50), -bx_cap, bx_cap))
+                bx_g_init = 1.60 if lvl == 4 else ((1.68 if is_med_high_bpm else 1.50) if lvl == 3 else 1.50)
+                bx_ref_init = float(np.clip(float(bx[s0:s1].mean()) * bx_g_init, -bx_cap, bx_cap))
                 hy_cap_l, hy_cap_h = (-2.25, 2.15) if lvl == 4 else (-1.95, 1.85)
-                hy_ref_init = float(np.clip(float(hy[s0:s1].mean()) * (1.65 if lvl == 4 else 1.42) + sec_y_bias * 0.55, hy_cap_l, hy_cap_h))
+                hy_g_init = (1.85 if is_mid_bpm else 1.65) if lvl == 4 else 1.42
+                hy_bias_w = 0.68 if (is_mid_bpm and lvl == 4) else 0.55
+                hy_ref_init = float(np.clip(float(hy[s0:s1].mean()) * hy_g_init + sec_y_bias * hy_bias_w, hy_cap_l, hy_cap_h))
 
                 norm_rest_th = 0.42 if is_mid_bpm else (0.66 if is_med_high_bpm else 0.59)
-                if lvl == 1 and (not is_hot) and e_norm < norm_rest_th and (k_ph % 2 == 1) and (not want_yellow) and (not want_green):
-                    # Normal の非サビ・低中エネルギー区間は偶数小節で大きく息を抜き、サビとの圧倒的コントラスト＆相関 r>=+0.44！
+                is_ultra_quiet_intro = (sec_role == "intro") and (mean_e < 0.22)
+                if (
+                    (lvl == 1 and (not is_hot) and (e_norm < norm_rest_th or (has_v17_vocals and mean_e < 0.52)) and (k_ph % 2 == 1) and (not want_yellow) and (not want_green))
+                    or (lvl <= 2 and is_ultra_quiet_intro and (k_ph % 2 == 1))
+                ):
+                    # Normal の非サビ・低中エネルギー区間＆超静寂イントロ(E<0.22)は大きく息を抜き、サビとのコントラスト＆相関を鮮明化！
                     b_q0 = pb0
                     if not is_rest[s0]:
                         bx0 = bx_ref_init
@@ -1557,7 +3173,8 @@ def _decode_difficulty_v12(
                     and (not is_calm)
                     and (
                         (k_ph % 4 == 2)
-                        or (lvl == 4 and cross_accents_used < cross_accent_budget and (k_ph % 4 == 0) and (not is_first_of_sec))
+                        or (lvl >= 3 and (not is_hot) and cross_accents_used < max(6, cross_accent_budget - 1) and (k_ph % 2 == 1) and (not is_first_of_sec))
+                        or (lvl >= 3 and cross_accents_used < cross_accent_budget and (k_ph % 4 == 0) and (not is_first_of_sec))
                     )
                 )
 
@@ -1567,6 +3184,16 @@ def _decode_difficulty_v12(
                 elif sec_starts_drop and sec_role == "chorus":
                     pat = "MELODY_DUAL_RIBBON" if (lvl <= 2 or (is_demucs_6s and has_voc_longtone) or mood_style in ("groove_pop", "emotional_ballad")) else "SYMMETRIC_BLOOM_SWAY"
                     rail_len_b = (3.0 if (lvl == 1 and is_hot) else 2.5) if lvl <= 2 else 2.0
+                elif (
+                    lvl >= 3
+                    and (not is_mid_bpm)
+                    and stream_bursts_used < stream_target
+                    and is_hot
+                    and (k_ph % 2 == 1)
+                    and (not is_first_of_sec)
+                ):
+                    # v15 Expert/Master サビ奇数フレーズは決めポーズ＆対角スラッシュを最優先！
+                    pat = "CLIMAX_ARC_STREAM"
                 elif want_yellow and special_phrases_total % 2 == 0:
                     pat = "YELLOW_RIBBON_SPECIAL"
                     rail_len_b = 2.5
@@ -1588,25 +3215,13 @@ def _decode_difficulty_v12(
                 ):
                     pat = "CLIMAX_ARC_STREAM"
                 elif lvl == 1:
-                    if is_hot or e_norm >= 0.62 or (is_demucs_6s and has_voc_longtone):
+                    if is_hot or e_norm >= 0.62 or (is_demucs_6s and has_voc_longtone and e_norm >= 0.55):
                         pat = "MELODY_DUAL_RIBBON"
                     elif is_demucs_6s and focus_stem in ("drums", "bass") and (k_ph % 2 == 1):
                         pat = "GROOVE_SYNC_DOTS"
                     else:
                         pat = "RAIL_BEAT_RELAY" if (k_ph % 2 == 0 or has_inst_sustain) else "GROOVE_SYNC_DOTS"
                     rail_len_b = 2.5
-                elif is_demucs_6s and focus_stem == "vocals" and has_voc_longtone:
-                    pat = "MELODY_DUAL_RIBBON" if (k_ph % 2 == 0) else "RAIL_BEAT_RELAY"
-                    rail_len_b = (1.5 if is_med_high_bpm else 1.75) if lvl >= 3 else 2.0
-                elif is_demucs_6s and focus_stem == "vocals" and voc_atk_hits >= 3 and (not is_calm):
-                    pat = ("RAIL_BEAT_RELAY", "SYMMETRIC_BLOOM_SWAY", "GROOVE_SYNC_DOTS")[k_ph % 3]
-                    rail_len_b = (1.0 if is_med_high_bpm else 1.5) if lvl == 4 else ((1.25 if is_med_high_bpm else 1.75) if lvl == 3 else 2.0)
-                elif is_demucs_6s and focus_stem == "drums" and (not is_calm):
-                    pat = ("SYMMETRIC_BLOOM_SWAY", "GROOVE_SYNC_DOTS", "RAIL_BEAT_RELAY")[k_ph % 3]
-                    rail_len_b = (1.0 if is_med_high_bpm else 1.5) if lvl == 4 else ((1.25 if is_med_high_bpm else 1.75) if lvl == 3 else 2.0)
-                elif is_demucs_6s and focus_stem in ("guitar", "lead") and has_inst_sustain:
-                    pat = "RAIL_BEAT_RELAY" if (k_ph % 2 == 0) else "MELODY_DUAL_RIBBON"
-                    rail_len_b = 1.5 if lvl == 4 else (1.75 if lvl == 3 else 2.0)
                 elif is_calm or max_sus_r >= 4 or (mean_sus >= 0.36 and k_ph % 2 == 0):
                     if is_hot and lvl >= 3 and k_ph % 2 == 1:
                         pat = "SYMMETRIC_BLOOM_SWAY"
@@ -1616,6 +3231,18 @@ def _decode_difficulty_v12(
                     else:
                         pat = "RAIL_BEAT_RELAY"
                         rail_len_b = 1.5 if lvl == 4 else (1.75 if lvl == 3 else 2.0)
+                elif is_demucs_6s and focus_stem == "vocals" and has_voc_longtone and (not is_hot or lvl <= 2 or k_ph % 2 == 0):
+                    pat = "MELODY_DUAL_RIBBON" if (k_ph % 2 == 0) else "RAIL_BEAT_RELAY"
+                    rail_len_b = (1.5 if is_med_high_bpm else 1.75) if lvl >= 3 else 2.0
+                elif is_demucs_6s and focus_stem == "vocals" and voc_atk_hits >= 3 and (not is_calm):
+                    pat = ("RAIL_BEAT_RELAY", "SYMMETRIC_BLOOM_SWAY", "GROOVE_SYNC_DOTS")[k_ph % 3]
+                    rail_len_b = (1.0 if is_med_high_bpm else 1.5) if lvl == 4 else ((1.25 if is_med_high_bpm else 1.75) if lvl == 3 else 2.0)
+                elif is_demucs_6s and focus_stem == "drums" and (not is_calm):
+                    pat = ("SYMMETRIC_BLOOM_SWAY", "GROOVE_SYNC_DOTS", "RAIL_BEAT_RELAY")[k_ph % 3]
+                    rail_len_b = (1.0 if is_med_high_bpm else 1.5) if lvl == 4 else ((1.25 if is_med_high_bpm else 1.75) if lvl == 3 else 2.0)
+                elif is_demucs_6s and focus_stem in ("guitar", "lead") and has_inst_sustain and (not is_hot or k_ph % 2 == 0):
+                    pat = "RAIL_BEAT_RELAY" if (k_ph % 2 == 0) else "MELODY_DUAL_RIBBON"
+                    rail_len_b = 1.5 if lvl == 4 else (1.75 if lvl == 3 else 2.0)
                 else:
                     if lvl == 4:
                         pat = ("RAIL_BEAT_RELAY", "RAIL_BEAT_RELAY", "SYMMETRIC_BLOOM_SWAY", "GROOVE_SYNC_DOTS")[k_ph % 4]
@@ -1640,6 +3267,13 @@ def _decode_difficulty_v12(
                     _emit_dot(lead_h, pb0, bx0 * 0.90 + s_l * 2.15, hy0 * 0.85 - 0.35)
                 continue
 
+            if in_fade_out_tail and pat not in ("BUILDUP_LOW_RAIL", "MELODY_DUAL_RIBBON"):
+                pat = "BUILDUP_LOW_RAIL" if (k_ph % 2 == 0) else "MELODY_DUAL_RIBBON"
+                rail_len_b = 2.5
+            # v18: フェードアウト無音減衰帯で実物理アタックが1つも無いフレーズは空打ちせず静かに専用フィニッシュへ繋ぐ！
+            if has_v18_discrete_stems and in_fade_out_tail and (not bool(np.any(sub_real_atk[s0:s1]))):
+                continue
+
             # 曲エネルギー e_norm に連続連動する振幅・重心・テンポ点（音楽エネルギー相関 r >= +0.50 & サビ軌道相関 mPos >= +0.65！）
             # v13: 中速 BPM (<148: EDM 128BPM等) ではライン上テンポ点を 1.0/0.5 拍へ適応して実機ノリを維持！
             sc_sp = float(prof["space_scale"]) * evolve_boost * (0.84 + 0.32 * e_norm)
@@ -1647,12 +3281,34 @@ def _decode_difficulty_v12(
                 plot_step = 1.0 if lvl == 1 else (0.5 if (lvl == 4 or (lvl >= 2 and (is_hot or e_norm >= 0.65))) else 1.0)
             else:
                 plot_step = float(prof["rail_plot_hot_step_beats"] if (is_hot or is_final_ch or e_norm >= 0.72) else prof["rail_plot_step_beats"])
+            # v17: Normal/Hard の低〜中エネルギー・インスト区間 (mean_e < 0.52 & not is_hot) だけプロット点を間引き、
+            # ボーカルサビより 2 秒窓スコアが高くなる逆相関を防止！
+            # 一方 Expert/Master のグルーヴ間奏・アウトロ（フェード帯除く）は 8 分グルーヴを気持ちよく刻み、
+            # 高速ロック (bpm>=178) の非サビ平歌インストだけ Chorus/Calm コントラストを保護！
+            if has_v17_vocals and lvl == 1:
+                plot_step = max(plot_step, 2.0)
+            if has_v17_vocals and lvl <= 2 and (not is_hot) and (mean_e < 0.52 or e_norm < 0.48):
+                plot_step = max(plot_step, 4.0)
+                if lvl == 2:
+                    sc_sp *= 0.82
+                    if pat in ("MELODY_DUAL_RIBBON", "SYMMETRIC_BLOOM_SWAY", "RAIL_BEAT_RELAY") and (k_ph % 2 == 1):
+                        pat = "GROOVE_SYNC_DOTS"
+            elif has_v17_vocals and lvl >= 3 and (not in_fade_out_tail) and mean_e >= 0.43 and sec_role in ("verse", "outro"):
+                if is_med_high_bpm or sec_role == "outro":
+                    plot_step = min(plot_step, 0.75 if lvl == 3 else 0.50)
+                    if lvl == 4 and pat == "GROOVE_SYNC_DOTS":
+                        pat = "RAIL_BEAT_RELAY"
+                elif lvl == 4 and sec_role == "verse" and (not is_hot):
+                    plot_step = max(plot_step, 1.50)
             # 初回と 2 回目以降で同一基準式を使い、サビ振り付け軌道を忠実再現！
-            bx_cap_r = 3.95 if (is_med_high_bpm and lvl == 4) else (3.60 if lvl == 4 else (3.35 if lvl == 3 else 2.85))
+            bx_cap_r = 3.95 if (is_med_high_bpm and lvl == 4) else (3.75 if lvl == 4 else (3.35 if lvl == 3 else 2.85))
             hy_cap_l2, hy_cap_h2 = (-2.25, 2.15) if lvl == 4 else (-1.95, 1.85)
-            raw_hy_base = float(np.clip(float(hy[s0:s1].mean()) * (1.65 if lvl == 4 else 1.42) + sec_y_bias * 0.55, hy_cap_l2, hy_cap_h2))
-            bx_gain_l4 = 2.45 if is_med_high_bpm else 1.60
-            raw_bx_base = float(np.clip(float(bx[s0:s1].mean()) * mirror_x * (bx_gain_l4 if lvl == 4 else 1.50), -bx_cap_r, bx_cap_r))
+            hy_g_base = (1.85 if is_mid_bpm else 1.65) if lvl == 4 else 1.42
+            hy_bias_w2 = 0.68 if (is_mid_bpm and lvl == 4) else 0.55
+            raw_hy_base = float(np.clip(float(hy[s0:s1].mean()) * hy_g_base + sec_y_bias * hy_bias_w2, hy_cap_l2, hy_cap_h2))
+            bx_gain_l4 = 2.45 if is_med_high_bpm else 1.92
+            bx_gain_l3 = 1.72 if is_med_high_bpm else 1.72
+            raw_bx_base = float(np.clip(float(bx[s0:s1].mean()) * mirror_x * (bx_gain_l4 if lvl == 4 else (bx_gain_l3 if lvl == 3 else 1.50)), -bx_cap_r, bx_cap_r))
             phrase_x_base = float(bp_bx_ref) if bp_bx_ref is not None else raw_bx_base
             phrase_y_base = float(bp_hy_ref) if bp_hy_ref is not None else raw_hy_base
 
@@ -1686,7 +3342,7 @@ def _decode_difficulty_v12(
                     in_drop_chorus_mod = True
                     phrase_y_base = float(np.clip(phrase_y_base - 0.52, -1.85, 1.25))
                     sc_sp *= 0.88
-                    if is_mid_bpm and lvl == 4 and green_phrases_used < 10 and (k_ph % 3 == 1) and (not any(pb0 - 0.55 <= float(w["beat"]) <= pb0 + 2.5 for w in walls)):
+                    if is_mid_bpm and lvl >= 3 and green_phrases_used < (8 if lvl == 3 else 10) and (k_ph % 3 == 1) and (not any(pb0 - 0.55 <= float(w["beat"]) <= pb0 + 2.5 for w in walls)):
                         pat = "GREEN_RIBBON_SPECIAL"
                     elif pat not in ("BUILDUP_LOW_RAIL", "YELLOW_RIBBON_SPECIAL", "GREEN_RIBBON_SPECIAL"):
                         pat = "BUILDUP_LOW_RAIL" if (k_ph % 2 == 0) else "MELODY_DUAL_RIBBON"
@@ -1713,10 +3369,19 @@ def _decode_difficulty_v12(
                 and (not is_last_of_sec)
                 and (lvl >= 2 or (not is_first_of_sec))
             )
+            min_spec_g = {1: 4, 2: 5, 3: 6, 4: 7}[lvl]
+            min_spec_y = {1: 4, 2: 5, 3: 6, 4: 7}[lvl]
             protect_normal_special = (
                 lvl == 1
                 and pat in ("GREEN_RIBBON_SPECIAL", "YELLOW_RIBBON_SPECIAL")
-                and (green_phrases_used < 4 or yellow_phrases_used < 4)
+                and (green_phrases_used < min_spec_g or yellow_phrases_used < min_spec_y)
+            )
+            protect_hi_special = (
+                lvl >= 2
+                and (
+                    (pat == "GREEN_RIBBON_SPECIAL" and green_phrases_used < min_spec_g)
+                    or (pat == "YELLOW_RIBBON_SPECIAL" and yellow_phrases_used < min_spec_y)
+                )
             )
             active_arr: dict[str, Any] | None = None
             active_arr_idx = -1
@@ -1729,6 +3394,8 @@ def _decode_difficulty_v12(
                     if et == "crescendo":
                         continue  # クレッシェンドは上の連続修飾で全フレーズ処理済み
                     if protect_chorus_motif and et not in ("reverse_cymbal", "break_stop"):
+                        continue
+                    if protect_hi_special and et not in ("break_stop", "reverse_cymbal", "cut_in", "kime"):
                         continue
                     # 中速BPM(EDM)の Expert/Master でクロス・スペシャル枠を確保するため、静区間外の過密 filter_sweep は 1/2 に間引く
                     if is_mid_bpm and lvl >= 3 and et == "filter_sweep" and (k_ph % 2 == 1):
@@ -1763,7 +3430,7 @@ def _decode_difficulty_v12(
                 """32拍ステージ左右ステップ重心 c_mid を維持しつつ（swX >= 1.32）、
                 端寄り体幹でも全幅 7.0sq (95cm) を振り切るダイナミック大弧スイング dual-orbit (xr, xl)。"""
                 lim = 4.46 - sep_half
-                c_mid_g = (1.85 if is_med_high_bpm else 1.32) if lvl == 4 else (1.24 if lvl == 3 else 1.08)
+                c_mid_g = (1.85 if is_med_high_bpm else 1.32) if lvl == 4 else ((1.35 if is_med_high_bpm else 1.24) if lvl == 3 else 1.08)
                 c_mid = float(np.clip(b_x_ref * c_mid_g, -lim, lim))
                 half_w = min(rad_x, 2.60 if (is_med_high_bpm and lvl == 4) else lim)
                 lo_c = c_mid - half_w
@@ -1807,7 +3474,7 @@ def _decode_difficulty_v12(
                 偶発クロスを抑えつつ、可動幅 4.65〜7.05sq とステージ追従 swX >= 1.38 を両立！"""
                 split_x = float(np.clip(float(b_x_ref) * ((2.28 if is_med_high_bpm else 1.85) if lvl == 4 else (1.56 if lvl == 3 else 1.18)), -3.80, 3.80))
                 min_w = (6.40 if is_med_high_bpm else 7.05) if lvl == 4 else ((5.35 if is_med_high_bpm else 6.15) if lvl == 3 else (5.95 if lvl == 2 else (5.85 if is_mid_bpm else 4.65)))
-                in_lim = 2.40 if lvl == 4 else (2.10 if lvl == 3 else (2.10 if lvl == 2 else (2.05 if is_mid_bpm else 1.75)))
+                in_lim = (1.80 if is_mid_bpm else 2.40) if lvl == 4 else (2.10 if lvl == 3 else (2.10 if lvl == 2 else (2.05 if is_mid_bpm else 1.75)))
                 if is_med_high_bpm and lvl == 4:
                     # 166BPM Master 専用: 体幹左右ステップへ両手箱をしっかり追従させ swX>=1.45 & 楕円速度 p90V>=21.8 を両立！
                     if hand_name == "right":
@@ -1826,6 +3493,256 @@ def _decode_difficulty_v12(
                 half_w = min(rad_x, 0.5 * (hi_all - lo_all))
                 hx = c_h + half_w * cos_v
                 return float(np.clip(hx, lo_all, hi_all))
+
+            def _last_hand_state(h_name: str) -> tuple[float, float, float, float, float] | None:
+                """直前の同手ノーツ（非プロット）の終端時刻・座標・直前移動ベクトル (t, x, y, vx, vy) を返す。"""
+                found: list[tuple[float, float, float]] = []
+                for pn in reversed(notes[-36:]):
+                    if pn.get("type") != h_name or pn.get("_is_rail_plot"):
+                        continue
+                    if "rail" in pn and pn["rail"]:
+                        rs = pn["rail"]
+                        le = rs[-1]
+                        found.append((float(le[2]) * spb, float(le[0]), float(le[1])))
+                        if len(found) == 1:
+                            if len(rs) >= 2:
+                                found.append((float(rs[-2][2]) * spb, float(rs[-2][0]), float(rs[-2][1])))
+                            else:
+                                found.append((float(pn["beat"]) * spb, float(pn["x"]), float(pn["y"])))
+                            break
+                    else:
+                        found.append((float(pn["beat"]) * spb, float(pn["x"]), float(pn["y"])))
+                        if len(found) >= 2:
+                            break
+                if not found:
+                    return None
+                t1, x1, y1 = found[0]
+                if len(found) >= 2:
+                    _, x0, y0 = found[1]
+                    vx, vy = x1 - x0, y1 - y0
+                else:
+                    vx, vy = (1.0 if h_name == "right" else -1.0), 0.2
+                return (t1, x1, y1, vx, vy)
+
+            pose_bp_cursor = [0]
+            slash_bp_cursor = [0]
+
+            def _pose_pair_xy(
+                pose_id: int,
+                b_x_ref: float,
+                h_y_ref: float,
+                side_sgn: float,
+                amp_s: float = 1.0,
+                beat_q: float | None = None,
+                dyn_val: float = 0.85,
+            ) -> tuple[float, float, float, float]:
+                """v16 ボーカル強弱ダイナミクス連動・最遠非折り返し 6 種大空間決めポーズピッカー。"""
+                dyn_mult = 1.06 if dyn_val >= 0.72 else (0.96 if dyn_val >= 0.44 else 0.80)
+                cx = float(np.clip(b_x_ref * (1.38 if lvl == 4 else (0.88 if lvl == 3 else 0.55)), -2.35 if lvl == 4 else -1.60, 2.35 if lvl == 4 else 1.60))
+                cy = float(np.clip(h_y_ref * (1.15 if lvl == 4 else (0.62 if lvl == 3 else 0.38)), -1.25 if lvl == 4 else -0.68, 1.25 if lvl == 4 else 0.68))
+                sp = min(1.08, max(0.76, amp_s * dyn_mult))
+                y_scale = (0.96 if lvl == 2 else 1.0) * (1.0 if dyn_val >= 0.44 else 0.86)
+                wide_sp0 = (2.94 if lvl == 4 else 3.22) * sp
+                wide_sp2 = (3.02 if lvl == 4 else 3.32) * sp
+                xr0, xl0 = _pair_xs(cx, wide_sp0)
+                xr2, xl2 = _pair_xs(cx, wide_sp2)
+                cands: list[tuple[float, float, float, float]] = [
+                    # 0: 頭上ワイド大開放
+                    (xr0, float(np.clip(2.62 * y_scale + cy * 0.72, 1.25, 3.08)), xl0, float(np.clip(2.62 * y_scale + cy * 0.72, 1.25, 3.08))),
+                    # 1: 右サイド大ワイパー
+                    (float(np.clip(4.42 * sp + cx * 0.25, 3.55, 4.48)), float(np.clip(0.35 + cy, -1.25, 1.95)), float(np.clip(1.40 * sp + cx * 0.45, 0.75, 2.65)), float(np.clip(-0.25 + cy, -1.65, 1.25))),
+                    # 2: 低ワイドすくい大開放
+                    (xr2, float(np.clip(-2.22 * y_scale + cy * 0.68, -2.48, -0.85)), xl2, float(np.clip(-2.22 * y_scale + cy * 0.68, -2.48, -0.85))),
+                    # 3: 左サイド大ワイパー
+                    (float(np.clip(-1.40 * sp + cx * 0.45, -2.65, -0.75)), float(np.clip(-0.25 + cy, -1.65, 1.25)), float(np.clip(-4.42 * sp + cx * 0.25, -4.48, -3.55)), float(np.clip(0.35 + cy, -1.25, 1.95))),
+                    # 4: 対角スプリット A（右上ハイ × 左下ロー）
+                    (xr0, float(np.clip(2.50 * y_scale + cy * 0.68, 1.15, 3.06)), xl2, float(np.clip(-2.18 * y_scale + cy * 0.65, -2.48, -0.85))),
+                    # 5: 対角スプリット B（右下ロー × 左上ハイ）
+                    (xr2, float(np.clip(-2.18 * y_scale + cy * 0.65, -2.48, -0.85)), xl0, float(np.clip(2.50 * y_scale + cy * 0.68, 1.15, 3.06))),
+                ]
+                pref_idx = int(pose_id) % len(cands)
+                if side_sgn < 0 and pref_idx in (1, 3):
+                    pref_idx = 4 - pref_idx
+                elif side_sgn < 0 and pref_idx in (4, 5):
+                    pref_idx = 9 - pref_idx
+
+                if has_blueprint:
+                    saved_ps = bp.get("pose_picks") or []
+                    if pose_bp_cursor[0] < len(saved_ps):
+                        pi_s = int(saved_ps[pose_bp_cursor[0]]) % len(cands)
+                        pose_bp_cursor[0] += 1
+                        if mirror_x < 0 and pi_s in (1, 3):
+                            pi_s = 4 - pi_s
+                        elif mirror_x < 0 and pi_s in (4, 5):
+                            pi_s = 9 - pi_s
+                        return cands[pi_s]
+                    return cands[pref_idx]
+
+                if beat_q is None:
+                    return cands[pref_idx]
+
+                st_r = _last_hand_state("right")
+                st_l = _last_hand_state("left")
+                if st_r is None and st_l is None:
+                    if occ == 1:
+                        bp.setdefault("pose_picks", []).append(pref_idx)
+                    return cands[pref_idx]
+
+                t_now = beat_q * spb
+                target_d = {1: 3.3, 2: 4.3, 3: 5.5, 4: 6.4}[lvl] * (1.06 if dyn_val >= 0.72 else (0.96 if dyn_val >= 0.44 else 0.76))
+                best_sc = -1e9
+                best_idx = pref_idx
+                best_xy = cands[pref_idx]
+                for ci, (rx_c, ry_c, lx_c, ly_c) in enumerate(cands):
+                    wrx, wry = wall_safe_xy("right", beat_q, rx_c, ry_c, walls, spb)
+                    wlx, wly = wall_safe_xy("left", beat_q, lx_c, ly_c, walls, spb)
+                    if wrx < wlx + 0.85:
+                        continue
+                    sc = 0.35 if ci == pref_idx else 0.0
+                    valid_c = True
+                    for st, cx_w, cy_w in ((st_r, wrx, wry), (st_l, wlx, wly)):
+                        if st is None:
+                            continue
+                        pt, px, py, vxp, vyp = st
+                        dt = t_now - pt
+                        if dt <= 0.04 or dt > 1.35:
+                            continue
+                        dx, dy = cx_w - px, cy_w - py
+                        d = math.hypot(dx, dy)
+                        v = d / dt
+                        if v > max_v * 0.88:
+                            valid_c = False
+                            break
+                        sc += min(d, target_d + 1.2) * 1.15 - (2.8 if d < 2.8 else 0.0)
+                        lp = math.hypot(vxp, vyp)
+                        if lp >= 0.45 and d >= 0.45 and dt <= 0.70:
+                            cos_a = max(-1.0, min(1.0, (vxp * dx + vyp * dy) / (lp * d)))
+                            ang = math.degrees(math.acos(cos_a))
+                            if ang > 122.0:
+                                sc -= 7.5 + (ang - 122.0) * 0.25
+                            elif ang > 108.0:
+                                sc -= (ang - 108.0) * 0.18
+                            if dt <= 0.48 and abs(vyp) >= 1.75 and abs(dy) >= 1.75 and (vyp * dy < 0):
+                                sc -= 6.5
+                        if abs(dx) >= 2.2 and abs(dy) >= 1.6:
+                            sc += 1.4
+                    if valid_c and sc > best_sc:
+                        best_sc = sc
+                        best_idx = ci
+                        best_xy = (wrx, wry, wlx, wly)
+                if occ == 1:
+                    bp.setdefault("pose_picks", []).append(best_idx)
+                return best_xy
+
+            def _diamond_slash_xy(
+                hand_name: str,
+                step_k: int,
+                b_x_ref: float,
+                h_y_ref: float,
+                rot_sgn: float,
+                amp_s: float = 1.0,
+                beat_q: float | None = None,
+                dyn_val: float = 0.75,
+            ) -> tuple[float, float]:
+                """v16 ボーカル強弱ダイナミクス連動・対角スラッシュ＆コンパクト刻みピッカー（単手用）。
+                - 弱拍 (dyn_val < 0.44): 体幹近くのコンパクト 4 頂点から距離 1.8〜2.5sq で軽快に語感を刻む！
+                - 中〜強拍 (dyn_val >= 0.44): 顔回避済み外周 6 頂点から距離 4.2〜6.2sq へ一気に大空間スラッシュ！"""
+                is_soft_d = (dyn_val < 0.44)
+                dyn_mult = 1.06 if dyn_val >= 0.72 else (0.96 if dyn_val >= 0.44 else 0.74)
+                sp = min(1.08, max(0.72, amp_s * dyn_mult))
+                bx_s = float(np.clip(b_x_ref * (1.28 if lvl == 4 else (0.88 if lvl == 3 else 0.45)), -1.95 if lvl == 4 else -1.40, 1.95 if lvl == 4 else 1.40))
+                hy_s = float(np.clip(h_y_ref * (1.05 if lvl == 4 else (0.54 if lvl == 3 else 0.34)), -1.15 if lvl == 4 else -0.60, 1.15 if lvl == 4 else 0.60))
+                y_scale = 0.96 if lvl == 2 else 1.0
+                if is_soft_d:
+                    # 弱拍専用: 体幹近くのコンパクト 4 頂点（軽快な歌の刻み → 次の強拍で一気に外周へ解放！）
+                    r_verts = (
+                        (1.85, 1.15),   # 0: 内右上
+                        (2.55, -0.35),  # 1: 内右中
+                        (1.55, -1.45),  # 2: 内右下
+                        (0.70, 0.15),   # 3: 正面寄り（顔から距離 1.98 安全）
+                    )
+                else:
+                    r_verts = (
+                        (2.65 * sp, 2.88 * y_scale),    # 0: 右上ハイ
+                        (4.45 * sp, 1.60 * y_scale),    # 1: 最右上ワイド
+                        (4.45 * sp, -1.68 * y_scale),   # 2: 最右下ワイド
+                        (1.98 * sp, -2.44 * y_scale),   # 3: 右下ロー
+                        (-1.45 * sp, -1.55 * y_scale),  # 4: 左下内カット
+                        (-1.35 * sp, 0.25),             # 5: 中央左カット（顔から距離 2.21 安全）
+                    )
+                cands: list[tuple[float, float]] = []
+                for vx, vy in r_verts:
+                    if hand_name == "left":
+                        vx = -vx
+                    tx = float(np.clip(vx + bx_s * (0.45 if is_soft_d else 0.55), -4.46, 4.46))
+                    ty = float(np.clip(vy + hy_s * (0.35 if is_soft_d else 0.50), -2.46, 3.08))
+                    cands.append((tx, ty))
+
+                pref_i = int(step_k) % len(cands)
+                if rot_sgn < 0:
+                    pref_i = (len(cands) - pref_i) % len(cands)
+
+                if has_blueprint:
+                    saved_sl = bp.get("slash_picks") or []
+                    if slash_bp_cursor[0] < len(saved_sl):
+                        si_s = int(saved_sl[slash_bp_cursor[0]]) % len(cands)
+                        slash_bp_cursor[0] += 1
+                        return cands[si_s]
+                    return cands[pref_i]
+
+                if beat_q is None:
+                    return cands[pref_i]
+
+                st = _last_hand_state(hand_name)
+                if st is None:
+                    if occ == 1:
+                        bp.setdefault("slash_picks", []).append(pref_i)
+                    return cands[pref_i]
+
+                pt, px, py, vxp, vyp = st
+                dt = beat_q * spb - pt
+                if dt <= 0.04 or dt > 1.35:
+                    if occ == 1:
+                        bp.setdefault("slash_picks", []).append(pref_i)
+                    return cands[pref_i]
+
+                target_d = (2.15 if is_soft_d else {1: 3.5, 2: 4.5, 3: 5.9, 4: 6.6}[lvl] * (1.06 if dyn_val >= 0.72 else 1.00))
+                lp = math.hypot(vxp, vyp)
+                best_sc = -1e9
+                best_idx = pref_i
+                best_pt = cands[pref_i]
+                for ci, (tx, ty) in enumerate(cands):
+                    cx_w, cy_w = wall_safe_xy(hand_name, beat_q, tx, ty, walls, spb)
+                    dx, dy = cx_w - px, cy_w - py
+                    d = math.hypot(dx, dy)
+                    v = d / dt
+                    if v > max_v * 0.88:
+                        continue
+                    if is_soft_d:
+                        # 弱拍・語感前振り: 目標距離 1.8〜2.5sq 付近の軽快な刻みを最優先！
+                        sc = 4.0 - abs(d - target_d) * 1.45 + (0.25 if ci == pref_i else 0.0)
+                    else:
+                        sc = min(d, target_d + 1.2) * 1.55 + (0.25 if ci == pref_i else 0.0)
+                        if d < 3.2:
+                            sc -= 4.0
+                        if abs(dx) >= 2.2 and abs(dy) >= 1.6:
+                            sc += 2.4  # 強・中拍は豪快な対角スラッシュ最優先！
+                    if lp >= 0.45 and d >= 0.45 and dt <= 0.70:
+                        cos_a = max(-1.0, min(1.0, (vxp * dx + vyp * dy) / (lp * d)))
+                        ang = math.degrees(math.acos(cos_a))
+                        if ang > 120.0:
+                            sc -= 8.5 + (ang - 120.0) * 0.30
+                        elif ang > 106.0:
+                            sc -= (ang - 106.0) * 0.22
+                        if dt <= 0.48 and abs(vyp) >= 1.75 and abs(dy) >= 1.75 and (vyp * dy < 0):
+                            sc -= 7.5
+                    if sc > best_sc:
+                        best_sc = sc
+                        best_idx = ci
+                        best_pt = (cx_w, cy_w)
+                if occ == 1:
+                    bp.setdefault("slash_picks", []).append(best_idx)
+                return best_pt
 
             def _emit_mid_m4_safe(h_n: str, b_n: float, tx: float, ty: float, *, stream_f: bool = True) -> None:
                 """128 BPM Master で 117ms (0.25拍) 間隔の同手配置を行う際、必ず距離 >= 2.2sq の大弧へ分離し dup=0 を数学保証！"""
@@ -1939,13 +3856,14 @@ def _decode_difficulty_v12(
                 if lvl == 2:
                     if calm_here:
                         win_c = math.ceil((start_after_b + 0.75) * 2.0) / 2.0
+                        calm_end_2 = min(safe_end, pb1 - 1.0)
                         picked_c = _select_salient_beats_in_window(
                             win_c,
-                            safe_end,
+                            calm_end_2,
                             1,
                             allow_16th_here=False,
                             min_dt_sec=0.35,
-                            fallback_beats=[win_c],
+                            fallback_beats=[win_c] if win_c <= calm_end_2 + 1e-4 else [],
                         )
                         if picked_c:
                             b_c = picked_c[0]
@@ -1966,20 +3884,21 @@ def _decode_difficulty_v12(
                     for kh, bq_t in enumerate(picked_2):
                         ti_t = int(np.clip(round(bq_t * 4.0), 0, T - 1))
                         b_x, h_y, _, _ = _body_at(bq_t)
-                        a_t = ang0 + (1.66 * (kh + 1)) * rot_sgn
-                        xr_t, xl_t = _parallel_pair_orbit(b_x, 4.35, math.cos(a_t), sep_half=1.08)
-                        yt = _orbit_y(h_y, 2.85, math.sin(a_t))
+                        a_t = ang0 + (1.22 * (kh + 1)) * rot_sgn
+                        xr_t, xl_t = _parallel_pair_orbit(b_x, 3.92, math.cos(a_t), sep_half=1.08)
+                        yt = _orbit_y(h_y, 2.45, math.sin(a_t))
                         qm = int(round(bq_t * 4.0)) % 4
                         prev_close = kh > 0 and (bq_t - picked_2[kh - 1]) < 0.45
-                        if (not prev_close) and (bool(sub_unison[ti_t]) or (qm == 0 and (not (hot_here and abs(bq_t - (pb0 + 3.0)) < 0.05)))):
+                        strong_uni_2 = bool(sub_unison[ti_t]) and (qm in (0, 2)) and float(sub_salience[ti_t]) >= 0.72
+                        if (not prev_close) and (strong_uni_2 or (qm == 0 and (not (hot_here and abs(bq_t - (pb0 + 3.0)) < 0.05)))):
                             _emit_dot("right", bq_t, xr_t, yt)
                             _emit_dot("left", bq_t, xl_t, yt)
                             if sub_unison[ti_t]:
                                 saliency_stats["unison_double_hits"] += 1
                         elif qm in (1, 3):
-                            _emit_dot(oh_h, bq_t, _single_hand_orbit_x(oh_h, b_x, 4.32, math.cos(a_t)), yt)
+                            _emit_dot(oh_h, bq_t, _single_hand_orbit_x(oh_h, b_x, 3.92, math.cos(a_t)), yt)
                         else:
-                            _emit_dot(lead_h, bq_t, _single_hand_orbit_x(lead_h, b_x, 4.32, math.cos(a_t)), yt)
+                            _emit_dot(lead_h, bq_t, _single_hand_orbit_x(lead_h, b_x, 3.92, math.cos(a_t)), yt)
                     return
 
                 if lvl == 3:
@@ -2360,10 +4279,15 @@ def _decode_difficulty_v12(
                         continue
 
                     stream_bursts_used += 1
-                    fill_step = 0.5 if lvl == 2 else 0.25
-                    fill_max = {2: 5, 3: 7, 4: 11}[lvl]
-                    fill_b0 = max(pb0, pb1 - fill_max * fill_step - 0.25)
-                    # フレーズ前半は滑らかな導入ラインで繋ぐ
+                    # v15 フィルイン: 長尺16分点線連打を廃止し、3〜5発の鋭い上昇ダイヤモンド対角スラッシュ → 解決拍で頭上ワイド爆発！
+                    fill_step = 0.50 if lvl <= 3 else 0.375
+                    if fill_step == 0.375:
+                        fill_beats_v15 = [pb0 + 1.5, pb0 + 2.0, pb0 + 2.5, pb0 + 2.75, pb0 + 3.25]
+                    else:
+                        fill_cnt = 3 if lvl == 2 else 4
+                        fill_beats_v15 = [pb1 - (fill_cnt - kf) * 0.50 - 0.25 for kf in range(fill_cnt)]
+                    fill_b0 = fill_beats_v15[0]
+                    # フレーズ前半は滑らかな導入ラインで溜めを作る
                     if fill_b0 >= pb0 + 1.25:
                         b_x0, h_y0, _, _ = _body_at(pb0)
                         b_x1, h_y1, _, _ = _body_at(fill_b0 - 0.25)
@@ -2374,18 +4298,21 @@ def _decode_difficulty_v12(
                         ]
                         _emit_rail_with_tempo_plots(lead_h, ctrl_fi, plot_step_beats=1.0, is_hot=is_hot)
                     lead_first = (lead_h == "right")
-                    for kf in range(fill_max):
-                        bq = fill_b0 + kf * fill_step
-                        if bq > pb1 - 0.125 or bq > end_beat:
-                            break
-                        prog_f = kf / max(1.0, float(fill_max - 1))
-                        # 0.25拍高速ストリームは厳密交互打ちで1発もドロップさせず、単発交互率は GROOVE_SYNC_DOTS 側でバランス調整！
-                        h_f = "right" if ((kf % 2 == 0) == lead_first) else "left"
+                    for kf, bq in enumerate(fill_beats_v15):
+                        if bq < pb0 + 0.25 or bq > pb1 - 0.25 or bq > end_beat:
+                            continue
+                        ti_f = int(np.clip(round(bq * 4.0), 0, T - 1))
+                        if is_rest[ti_f]:
+                            continue
                         b_x, h_y, _, _ = _body_at(bq)
-                        ang_f = (kf // 2) * (1.62 if lvl == 4 else (1.32 if lvl == 3 else 1.25)) * arc_dir
-                        fx = _single_hand_orbit_x(h_f, b_x, 4.15 if lvl == 4 else (3.55 if lvl == 3 else 3.60), math.cos(ang_f))
-                        fy = float(np.clip(-1.35 + 3.55 * prog_f + (0.55 if lvl == 4 else 0.35) * math.sin(ang_f) + h_y * 0.25, -2.30, 2.95))
-                        _emit_dot(h_f, bq, fx, fy, is_stream=True)
+                        if kf == len(fill_beats_v15) - 1:
+                            xr_f, yr_f, xl_f, yl_f = _pose_pair_xy(0, b_x, h_y, arc_dir, amp_s=1.02, beat_q=bq)
+                            _emit_dot("right", bq, xr_f, yr_f, pose_lock=True)
+                            _emit_dot("left", bq, xl_f, yl_f, pose_lock=True)
+                        else:
+                            h_f = "right" if ((kf % 2 == 0) == lead_first) else "left"
+                            fx, fy = _diamond_slash_xy(h_f, kf + k_ph, b_x, h_y, arc_dir if h_f == "right" else -arc_dir, amp_s=1.02, beat_q=bq)
+                            _emit_dot(h_f, bq, fx, fy, pose_lock=True)
                     continue
 
                 # --- [技法 11] ライザー / スイープ (riser_sweep): 周波数上昇に完全同期する螺旋上昇ロングリボン！ ---
@@ -2473,16 +4400,16 @@ def _decode_difficulty_v12(
                             _emit_dot("left", b_op, xl_op, 2.35)
                     continue
 
-                # --- [技法 3] ビルドアップ (buildup): 段階加速（1拍→半拍→16分）＋上昇＆凝縮！ ---
+                # --- [技法 3] ビルドアップ (buildup): 段階加速（1拍→半拍→締めワイド）で緊張凝縮＆爆発！ ---
                 if et == "buildup":
                     if lvl == 1:
                         bu_beats = [pb0, pb0 + 1.5, pb0 + 3.0]
                     elif lvl == 2:
-                        bu_beats = [pb0, pb0 + 1.0, pb0 + 2.0, pb0 + 3.0] if (not is_mid_bpm) else [pb0, pb0 + 0.5, pb0 + 1.5, pb0 + 2.0, pb0 + 3.0, pb0 + 3.5]
+                        bu_beats = [pb0, pb0 + 1.0, pb0 + 2.0, pb0 + 3.0]
                     elif lvl == 3:
-                        bu_beats = [pb0, pb0 + 1.0, pb0 + 1.5, pb0 + 2.0, pb0 + 2.5, pb0 + 3.0, pb0 + 3.5]
+                        bu_beats = [pb0, pb0 + 1.0, pb0 + 2.0, pb0 + 2.5, pb0 + 3.0, pb0 + 3.5]
                     else:
-                        bu_beats = [pb0, pb0 + 1.0, pb0 + 1.5, pb0 + 2.0, pb0 + 2.5, pb0 + 2.75, pb0 + 3.0, pb0 + 3.25, pb0 + 3.5]
+                        bu_beats = [pb0, pb0 + 1.0, pb0 + 1.5, pb0 + 2.0, pb0 + 2.5, pb0 + 3.0, pb0 + 3.5]
                     for kb_i, bq in enumerate(bu_beats):
                         if bq > pb1 - 0.125 or bq > end_beat:
                             continue
@@ -2591,6 +4518,8 @@ def _decode_difficulty_v12(
                 yellow_phrases_used += 1
                 special_phrases_total += 1
                 r_b0 = pb0 + (0.5 if pb0 > 0.0 and any(pb0 - 0.15 <= hand_busy_until[h] / spb for h in ("right", "left")) else 0.0)
+                if has_v18_discrete_stems and r_b0 > 0.0:
+                    r_b0, _, _ = _resolve_salient_rail_window(r_b0, pb1, rail_len_b, focus_stem, min_len=0.75, max_len=2.5)
                 r_b1 = min(pb1 - 0.25, r_b0 + (2.5 if (is_mid_bpm and lvl == 1) else (1.25 if (is_mid_bpm and lvl >= 3) else (1.75 if is_mid_bpm else rail_len_b))))
                 side_s = arc_dir
                 ctrl_y: list[tuple[float, float, float]] = []
@@ -2612,7 +4541,8 @@ def _decode_difficulty_v12(
                 k_yt = 0
                 while tail_b <= pb1 - (0.50 if is_mid_bpm else 0.25):
                     ti_t = int(np.clip(round(tail_b * 4.0), 0, T - 1))
-                    if not is_rest[ti_t] and (abs(tail_b - round(tail_b)) < 0.02 or (is_mid_bpm and lvl >= 3) or (lvl >= 3 and float(sub_str[ti_t]) >= 0.30)):
+                    ok_yt = bool(sub_real_atk[ti_t]) if has_v18_discrete_stems else (abs(tail_b - round(tail_b)) < 0.02 or (is_mid_bpm and lvl >= 3) or (lvl >= 3 and float(sub_str[ti_t]) >= 0.30))
+                    if not is_rest[ti_t] and ok_yt:
                         b_x, h_y, _, _ = _body_at(tail_b)
                         # ピンポン往復ではなく時計回り大楕円回転で rev 増加ゼロ＆大スパン！
                         ang_yt = (0.4 + k_yt * (1.55 if lvl >= 3 else 1.15)) * side_s
@@ -2632,6 +4562,8 @@ def _decode_difficulty_v12(
                 green_phrases_used += 1
                 special_phrases_total += 1
                 r_b0 = pb0 + (0.5 if pb0 > 0.0 and any(pb0 - 0.15 <= hand_busy_until[h] / spb for h in ("right", "left")) else 0.0)
+                if has_v18_discrete_stems and r_b0 > 0.0:
+                    r_b0, _, _ = _resolve_salient_rail_window(r_b0, pb1, rail_len_b, focus_stem, min_len=0.75, max_len=2.5)
                 r_b1 = min(pb1 - 0.25, r_b0 + (2.5 if (is_mid_bpm and lvl == 1) else (1.5 if (is_mid_bpm and lvl == 4) else (1.25 if (is_mid_bpm and lvl == 3) else (1.5 if is_mid_bpm else rail_len_b)))))
                 side_s = 1.0 if lead_h == "right" else -1.0
                 ctrl_g: list[tuple[float, float, float]] = []
@@ -2652,7 +4584,8 @@ def _decode_difficulty_v12(
                 k_g = 0
                 while tail_b <= pb1 - (0.35 if (is_mid_bpm and lvl == 4) else (0.50 if is_mid_bpm else 0.25)):
                     ti_t = int(np.clip(round(tail_b * 4.0), 0, T - 1))
-                    if not is_rest[ti_t] and (abs(tail_b - round(tail_b)) < 0.02 or is_mid_bpm or (lvl >= 3 and float(sub_str[ti_t]) >= 0.30)):
+                    ok_gt = bool(sub_real_atk[ti_t]) if has_v18_discrete_stems else (abs(tail_b - round(tail_b)) < 0.02 or is_mid_bpm or (lvl >= 3 and float(sub_str[ti_t]) >= 0.30))
+                    if not is_rest[ti_t] and ok_gt:
                         b_x, h_y, _, _ = _body_at(tail_b)
                         ang_g = (k_g * 1.45 + 0.4) * side_s
                         gx = float(np.clip(b_x * 0.65 + side_s * (3.95 * math.cos(ang_g)), -4.40, 4.40))
@@ -2666,7 +4599,9 @@ def _decode_difficulty_v12(
             # (C) BUILDUP_LOW_RAIL: 溜め・ブレイク・落ちサビの低位置大弧ロングライン＋静かなテンポ点
             # -----------------------------------------------------------------
             if pat == "BUILDUP_LOW_RAIL":
-                r_b0 = pb0
+                r_b0, _, _ = _resolve_salient_rail_window(pb0, pb1, rail_len_b, focus_stem, min_len=0.75, max_len=3.25)
+                if has_v18_discrete_stems and in_fade_out_tail and (not bool(sub_real_atk[int(np.clip(round(r_b0 * 4.0), 0, T - 1))])):
+                    continue
                 # 128 BPM の Normal 静区間は 3.25拍の端→端ワンウェイ大弧 1 本＋plot_step=2.0(計2打のみ!) で r>=+0.55 & spn>=60cm 両立！
                 if is_mid_bpm and lvl == 1 and is_calm:
                     r_b1 = min(pb1 - 0.25, pb0 + 3.25)
@@ -2696,7 +4631,7 @@ def _decode_difficulty_v12(
                     xr_bu, xl_bu = _pair_xs(b_x * 0.65 + sw_bu, spread)
                     ctrl_r.append((round(bq, 3), xr_bu, float(np.clip(y_low, -2.40, 2.95))))
                     ctrl_l.append((round(bq, 3), xl_bu, float(np.clip(y_low, -2.40, 2.95))))
-                if lvl <= 2 and is_calm and (not is_mid_bpm):
+                if is_calm and (not is_mid_bpm) and (lvl <= 3 or float(slot_dyn[s0]) < 0.50):
                     _emit_rail_with_tempo_plots(lead_h, ctrl_r if lead_h == "right" else ctrl_l, plot_step_beats=2.0, is_hot=False)
                 elif is_mid_bpm and is_calm:
                     # 中速BPM(EDM)の落ちサビ・静ブレイク: 静けさを保ちつつ難易度階段(Hard片手 / Expert両手 / Master片手+反対手0.5/1.0独立でフルEPS!)
@@ -2726,13 +4661,13 @@ def _decode_difficulty_v12(
             # (D) MELODY_DUAL_RIBBON: 王道・112°連続平行大楕円リボン（端クリップゼロ・1ライン 4.6〜5.8sq大スイング・折り返し0%！）
             # -----------------------------------------------------------------
             if pat == "MELODY_DUAL_RIBBON":
-                # v14: ボーカル/リードの実ロングトーン終了拍へレールをスナップし、音程カーブをY軌道へ滑らかに反映！
-                arc_ext_phrase = ((lvl == 1 and (not is_mid_bpm) and is_hot and k_ph % 2 == 0) or (lvl == 2 and (not is_calm) and (not is_mid_bpm)))
+                # v15: ボーカル/リードのロングトーンは美しい大弧リボン＋明確な拍頭オーブ＋サビ締め決めポーズで表現！
+                arc_ext_phrase = ((lvl == 1 and (not is_mid_bpm) and is_hot and k_ph % 2 == 0) or (lvl == 2 and is_hot and (not is_calm) and (not is_mid_bpm)))
                 if is_mid_bpm:
                     def_rlen = {1: 2.5 if is_calm else 1.75, 2: 1.5 if is_calm else 1.25, 3: 1.5 if is_calm else 0.75, 4: 1.25}[lvl]
                 else:
-                    def_rlen = 1.5 if (is_med_high_bpm and lvl == 4 and is_hot and not is_calm) else (2.0 if arc_ext_phrase else rail_len_b)
-                lock_rlen = is_mid_bpm or arc_ext_phrase or (is_med_high_bpm and lvl >= 3)
+                    def_rlen = 1.25 if (lvl == 4 and is_hot and not is_calm and not is_med_high_bpm) else (1.5 if ((is_med_high_bpm and lvl == 4 and is_hot and not is_calm) or (lvl == 3 and is_hot and not is_calm)) else (2.0 if arc_ext_phrase else rail_len_b))
+                lock_rlen = is_mid_bpm or arc_ext_phrase or has_blueprint or (is_med_high_bpm and lvl >= 3) or (lvl >= 3 and is_hot)
                 r_b0, r_b1, used_vspan = _resolve_salient_rail_window(
                     pb0,
                     pb1,
@@ -2740,7 +4675,7 @@ def _decode_difficulty_v12(
                     focus_stem,
                     allow_start_shift=False,
                     min_len=def_rlen if lock_rlen else 1.0,
-                    max_len=def_rlen if lock_rlen else (2.5 if lvl >= 3 else 3.0),
+                    max_len=def_rlen if lock_rlen else (2.25 if lvl >= 3 else 2.50),
                 )
                 if used_vspan:
                     saliency_stats["vocal_longtone_rails"] += 1
@@ -2748,8 +4683,8 @@ def _decode_difficulty_v12(
                 rot_d = 1.0 if mirror_x > 0 else -1.0
                 ang_step = ((0.86 if lvl == 1 else 0.78) if is_mid_bpm else (0.74 if lvl == 2 else (0.75 if lvl == 4 else (0.76 if lvl == 3 else (0.70 if is_med_high_bpm else 0.64))))) * math.pi
                 q_ang0 = (k_ph * ang_step) * rot_d
-                rad_x_d = {1: 4.38 if is_mid_bpm else (4.38 if is_med_high_bpm else 3.55), 2: 4.36, 3: 4.36, 4: 4.46}[lvl] * (0.86 + 0.24 * e_norm if lvl == 1 else (0.96 + 0.08 * e_norm))
-                rad_y_d = {1: 2.80 if is_mid_bpm else (2.86 if is_med_high_bpm else 2.12), 2: 2.95, 3: 2.95, 4: 3.08}[lvl] * (0.88 + 0.18 * e_norm if lvl == 1 else 1.0)
+                rad_x_d = {1: 4.38 if is_mid_bpm else 3.45, 2: 4.44, 3: 4.48, 4: 4.50}[lvl] * (0.88 + 0.22 * e_norm if lvl == 1 else (0.97 + 0.08 * e_norm))
+                rad_y_d = {1: 2.80 if is_mid_bpm else 2.05, 2: 3.00, 3: 3.08, 4: 3.16}[lvl] * (0.88 + 0.18 * e_norm if lvl == 1 else 1.0)
                 sep_phrase = 0.90 if lvl == 4 else 0.92
                 rail_end_frac = (0.64 if lvl == 2 else 0.56) if arc_ext_phrase else 0.96
                 ctrl_r, ctrl_l = [], []
@@ -2759,9 +4694,9 @@ def _decode_difficulty_v12(
                     qi_b = int(np.clip(round(bq * 4.0), 0, T - 1))
                     b_x, h_y, rm, lm = _body_at(bq)
                     ang_q = q_ang0 + (ang_step * rail_end_frac) * frac * rot_d
-                    bulge = 1.0 + (0.25 if lvl == 2 else (0.28 if lvl == 3 else (0.42 if lvl == 4 else 0.06))) * math.sin(math.pi * frac)
+                    bulge = 1.0 + (0.25 if lvl == 2 else (0.34 if lvl == 3 else (0.48 if lvl == 4 else 0.06))) * math.sin(math.pi * frac)
                     xr_p, xl_p = _parallel_pair_orbit(b_x, rad_x_d * bulge, math.cos(ang_q), sep_half=sep_phrase)
-                    pitch_lift = (0.32 if used_vspan else 0.18) * float(pitch_smooth[qi_b])
+                    pitch_lift = (0.22 if used_vspan else 0.12) * float(pitch_smooth[qi_b])
                     y_arc = float(np.clip(_orbit_y(h_y, rad_y_d * bulge, math.sin(ang_q)) + pitch_lift, -2.45, 3.05))
                     ctrl_r.append((round(bq, 3), xr_p, y_arc + 0.12 * rm))
                     ctrl_l.append((round(bq, 3), xl_p, y_arc + 0.12 * lm))
@@ -2798,10 +4733,21 @@ def _decode_difficulty_v12(
                                 _emit_dot(oh_mdr, b_ind, _single_hand_orbit_x(oh_mdr, b_x, 4.38, math.cos(a_ind)), _orbit_y(h_y, 2.95, math.sin(a_ind)))
                         _emit_mid_bpm_tail(r_end_m, pb1 - 0.50, calm_here=False, hot_here=is_hot, ang0=q_ang0 + ang_step * rot_d, rot_sgn=rot_d)
                     continue
+                # v16: ボーカル弱拍頭（sub_voc[s0] < 0.42 かつ非ユニゾン・非モチーフ継承）では片手リボンにして強拍両手とのメリハリを明確化！
+                ti_mdr0 = int(np.clip(round(r_b0 * 4.0), 0, T - 1))
+                soft_voc_head = (
+                    (not is_mid_bpm)
+                    and (not has_blueprint)
+                    and (not bool(sub_unison[ti_mdr0]))
+                    and (float(sub_voc[ti_mdr0]) < 0.42)
+                    and (sub_dom_stem[ti_mdr0] == "vocals" or float(sub_voc[ti_mdr0]) >= 0.12)
+                )
                 if (
-                    (lvl == 1 and (not is_hot) and e_norm < (0.45 if is_mid_bpm else 0.58))
-                    or (lvl == 2 and (not is_hot) and (not is_mid_bpm) and e_norm < 0.44)
-                    or (lvl == 3 and (not is_mid_bpm) and e_norm < 0.28)
+                    soft_voc_head
+                    or (lvl == 1 and (not is_hot) and e_norm < (0.45 if is_mid_bpm else 0.60))
+                    or (lvl == 2 and (not is_hot) and (not is_mid_bpm) and e_norm < 0.58)
+                    or (lvl == 3 and (not is_hot) and (not is_mid_bpm) and e_norm < 0.44)
+                    or (lvl == 4 and is_calm and (not is_mid_bpm))
                 ):
                     _, r_end_r = _emit_rail_with_tempo_plots(lead_h, ctrl_r if lead_h == "right" else ctrl_l, plot_step_beats=2.0 if (is_mid_bpm and lvl == 1 and is_calm) else plot_step, is_hot=False)
                     r_end_l = r_end_r
@@ -2815,18 +4761,23 @@ def _decode_difficulty_v12(
                 # Normal/Hard の延長アクセントドットも前後同手間隔安全マージン(>= min_same_s)を守りつつ実発音拍へ吸着！
                 min_ext_gap_b = max(0.75, math.ceil((min_same_s / spb + 0.04) * 2.0) / 2.0)
                 ext_start_b = max(r_end_r, r_end_l) + min_ext_gap_b
-                ext_end_b = pb1 - min_ext_gap_b
+                ext_end_b = min(pb1 - min_ext_gap_b, pb0 + 3.0)
                 if arc_ext_phrase and ext_start_b <= ext_end_b + 1e-4:
-                    ext_pick = _select_salient_beats_in_window(
-                        ext_start_b,
-                        ext_end_b,
-                        1,
-                        allow_16th_here=False,
-                        min_dt_sec=0.25,
-                        fallback_beats=[pb0 + 3.0],
-                    )
+                    if has_blueprint:
+                        ext_pick = [round(pb0 + 3.0, 3)] if (ext_start_b <= pb0 + 3.0 <= ext_end_b + 1e-4 and (not is_rest[int(np.clip(round((pb0 + 3.0) * 4.0), 0, T - 1))])) else []
+                    else:
+                        ext_pick = _select_salient_beats_in_window(
+                            ext_start_b,
+                            ext_end_b,
+                            1,
+                            allow_16th_here=False,
+                            min_dt_sec=0.25,
+                            fallback_beats=[pb0 + 3.0],
+                        )
                     if ext_pick:
                         b_acc = ext_pick[0]
+                        ti_acc = int(np.clip(round(b_acc * 4.0), 0, T - 1))
+                        dv_acc = float(slot_dyn[ti_acc])
                         b_x, h_y, _, _ = _body_at(b_acc)
                         ang_a = q_ang0 + (ang_step * (0.82 if lvl == 2 else 0.78)) * rot_d
                         if lvl == 1 and (is_last_of_sec or (k_ph % 4 == 0)):
@@ -2835,8 +4786,11 @@ def _decode_difficulty_v12(
                             sep_ext = 2.48 if is_last_of_sec else sep_phrase
                             xr_a, xl_a = _parallel_pair_orbit(b_x, rad_x_d, math.cos(ang_a), sep_half=sep_ext)
                         ya = _orbit_y(h_y, rad_y_d, math.sin(ang_a))
-                        _emit_dot("right", b_acc, xr_a, ya)
-                        _emit_dot("left", b_acc, xl_a, ya)
+                        if dv_acc < 0.44 and (not bool(sub_unison[ti_acc])) and (not is_last_of_sec):
+                            _emit_dot(lead_h, b_acc, xr_a if lead_h == "right" else xl_a, ya, vocal_dyn=dv_acc)
+                        else:
+                            _emit_dot("right", b_acc, xr_a, ya, vocal_dyn=dv_acc)
+                            _emit_dot("left", b_acc, xl_a, ya, vocal_dyn=dv_acc)
                 # 148〜172 BPM (アイドル等) の Master サビ後半も主役実発音ピッカーで歌の語頭/食いへ吸着！
                 if is_med_high_bpm and lvl == 4 and is_hot and (not is_calm):
                     oh_im = "left" if lead_h == "right" else "right"
@@ -2878,8 +4832,8 @@ def _decode_difficulty_v12(
                             fallback_beats=[pb0 + 3.25, pb0 + 3.50],
                         )
                         im_plan_v14 = [
-                            (bq_i, "both_rl" if k3 == 0 else lead_h)
-                            for k3, bq_i in enumerate(p_im3)
+                            (bq_i, lead_h)
+                            for bq_i in p_im3
                         ] + [
                             (bq_i, oh_im if k2 == 0 else lead_h) for k2, bq_i in enumerate(p_im2)
                         ]
@@ -2903,47 +4857,56 @@ def _decode_difficulty_v12(
                             yk_i = _orbit_y(h_y, 2.05, math.sin(ang_i))
                             _emit_dot(him, bq_i, _single_hand_orbit_x(him, b_x, 4.46, math.cos(ang_i)), yk_i, is_stream=True)
                     continue
-                rem_start = math.ceil((max(r_end_r, r_end_l) + 0.5) * 4.0) / 4.0
-                rem_end = pb1 - (0.25 if (is_med_high_bpm and lvl >= 3) else 0.50)
-                rem_step = 0.5 if (lvl == 4 or (lvl == 3 and (is_hot or e_norm >= (0.30 if is_med_high_bpm else 0.48)))) else 1.0
-                allow_rem = (lvl >= 3) and (not (lvl == 3 and e_norm < 0.28))
+                rem_start = math.ceil((max(r_end_r, r_end_l) + (0.45 if (lvl >= 3 and is_hot) else 0.55)) * 4.0) / 4.0
+                rem_end = pb1 - 0.50
+                # v15/v18: レール滑走後は明確な「間」を置いて Master 4〜5発(実物理アタックのみ!) / Expert 1〜2発の鋭い対角スラッシュ＆決めポーズ着地で締める！
+                rem_target = 5 if (lvl == 4 and not is_calm and not in_fade_out_tail) else (2 if (lvl == 3 and is_hot and not is_calm) else 1)
+                allow_rem = (lvl >= 3) and (not (lvl == 3 and (not is_hot) and e_norm < 0.44))
                 if allow_rem and rem_start <= rem_end + 1e-4:
-                    fb_rem: list[float] = []
-                    rb_tmp = rem_start
-                    while rb_tmp <= rem_end + 1e-4:
-                        fb_rem.append(round(rb_tmp, 3))
-                        rb_tmp += rem_step
-                    picked_rem = _select_salient_beats_in_window(
-                        rem_start,
-                        rem_end,
-                        len(fb_rem),
-                        allow_16th_here=(lvl == 4 and is_hot) or (int(round(rem_start * 4.0)) % 2 == 1),
-                        min_dt_sec=max(0.115, spb * (0.35 if lvl == 4 else 0.46)),
-                        max_stream_run=4,
-                        stream_dt_lim=0.12,
-                        fallback_beats=fb_rem,
-                    )
+                    rem_step_fb = max(0.50, (rem_end - rem_start) / max(1, rem_target - 1)) if rem_target > 1 else 1.0
+                    fb_rem = [round(min(rem_end, rem_start + i_f * rem_step_fb) * 4.0) / 4.0 for i_f in range(rem_target)]
+                    bp_rel_rem = bp.get("rel_rem") if has_blueprint else None
+                    if bp_rel_rem:
+                        picked_rem = [round(pb0 + off_r, 3) for off_r in bp_rel_rem if pb0 + off_r <= rem_end + 1e-4 and (not is_rest[int(np.clip(round((pb0 + off_r) * 4.0), 0, T - 1))])]
+                    else:
+                        picked_rem = _select_salient_beats_in_window(
+                            rem_start,
+                            rem_end,
+                            rem_target,
+                            allow_16th_here=(lvl == 4 or (lvl >= 3 and is_hot)),
+                            min_dt_sec=max(0.140 if lvl == 4 else 0.175, spb * (0.42 if lvl == 4 else 0.48)),
+                            max_stream_run=4 if lvl == 4 else 3,
+                            stream_dt_lim=0.16 if lvl == 4 else 0.18,
+                            fallback_beats=fb_rem,
+                            allow_vocal_burst=(lvl >= 3 and is_hot and focus_stem == "vocals"),
+                            focus_is_vocal=(focus_stem == "vocals"),
+                        )
+                        if occ == 1:
+                            bp["rel_rem"] = [round(b_r - pb0, 3) for b_r in picked_rem]
                     for k_rem, b_emit_r in enumerate(picked_rem):
-                        ti_r = int(np.clip(round(b_emit_r * 4.0), 0, T - 1))
+                        ti_rem = int(np.clip(round(b_emit_r * 4.0), 0, T - 1))
+                        dv_rem = float(slot_dyn[ti_rem])
                         b_x, h_y, _, _ = _body_at(b_emit_r)
-                        ang_r = q_ang0 + (ang_step + (1.76 if lvl == 4 else (1.18 if is_med_high_bpm else 1.38)) * (k_rem + 1)) * rot_d
-                        sep_rem = (1.10 if (k_rem % 2 == 0) else 0.90) if lvl == 4 else (1.06 if (k_rem % 2 == 0) else 0.94)
-                        xr_k, xl_k = _parallel_pair_orbit(b_x, 4.46 if lvl == 4 else (3.65 if is_med_high_bpm else 4.38), math.cos(ang_r), sep_half=sep_rem)
-                        yk = _orbit_y(h_y, 3.08 if lvl == 4 else (2.45 if is_med_high_bpm else 2.95), math.sin(ang_r))
-                        if bool(sub_unison[ti_r]) and (not is_calm):
-                            _emit_dot("right", b_emit_r, xr_k, yk)
-                            _emit_dot("left", b_emit_r, xl_k, yk)
-                            saliency_stats["unison_double_hits"] += 1
-                        elif lvl == 4 and is_calm:
-                            h_cm = lead_h if (k_rem < 2) else ("left" if lead_h == "right" else "right")
-                            _emit_dot(h_cm, b_emit_r, xr_k if h_cm == "right" else xl_k, yk)
-                        elif lvl == 4 and ((not is_hot) or ((not is_med_high_bpm) and k_ph % 2 == 0)) and k_rem in (0, 1):
-                            _emit_dot(lead_h, b_emit_r, xr_k if lead_h == "right" else xl_k, yk)
-                        elif lvl == 3 and (abs(b_emit_r - round(b_emit_r)) > 0.1) and (not (is_med_high_bpm and is_hot)):
-                            _emit_dot(lead_h, b_emit_r, xr_k if lead_h == "right" else xl_k, yk)
+                        is_last_rem = (k_rem == len(picked_rem) - 1)
+                        dt_rem_next = (picked_rem[k_rem + 1] - b_emit_r) * spb if (k_rem + 1 < len(picked_rem)) else 9.0
+                        dt_rem_prev = (b_emit_r - picked_rem[k_rem - 1]) * spb if k_rem > 0 else 9.0
+                        is_burst_lead_r = (dt_rem_next <= 0.135) and (float(sub_voc[ti_rem]) < 0.72)
+                        is_strong_rem = (dv_rem >= 0.72) or bool(sub_unison[ti_rem])
+                        is_soft_rem = (dv_rem < 0.44) and (not bool(sub_unison[ti_rem]))
+                        if (not is_burst_lead_r) and (not is_soft_rem) and (is_strong_rem or (is_last_rem and dv_rem >= 0.48) or (lvl == 4 and is_hot and k_rem == 0)) and (not is_calm):
+                            pid_rem = (k_ph + k_rem + (1 if is_hot else 0)) % 6
+                            eff_dv_rk = max(dv_rem, 0.86)
+                            xr_k, yr_k, xl_k, yl_k = _pose_pair_xy(pid_rem, b_x, h_y, rot_d, amp_s=1.08 if lvl == 4 else 1.06, beat_q=b_emit_r, dyn_val=eff_dv_rk)
+                            _emit_dot("right", b_emit_r, xr_k, yr_k, pose_lock=True, vocal_dyn=eff_dv_rk)
+                            _emit_dot("left", b_emit_r, xl_k, yl_k, pose_lock=True, vocal_dyn=eff_dv_rk)
                         else:
-                            _emit_dot("right", b_emit_r, xr_k, yk)
-                            _emit_dot("left", b_emit_r, xl_k, yk)
+                            if dt_rem_prev <= 0.135:
+                                h_cm = "left" if (k_rem % 2 == 1 and lead_h == "right") or (k_rem % 2 == 0 and lead_h == "left") else "right"
+                            else:
+                                h_cm = lead_h if (k_rem == 0 or lvl == 4) else ("left" if lead_h == "right" else "right")
+                            eff_dv_r = min(dv_rem, 0.36) if is_burst_lead_r else dv_rem
+                            sx_r, sy_r = _diamond_slash_xy(h_cm, k_ph + k_rem + 1, b_x, h_y, rot_d if h_cm == "right" else -rot_d, amp_s=1.08 if lvl == 4 else 1.06, beat_q=b_emit_r, dyn_val=eff_dv_r)
+                            _emit_dot(h_cm, b_emit_r, sx_r, sy_r, is_stream=(dt_rem_prev <= 0.135 or is_burst_lead_r), pose_lock=(eff_dv_r >= 0.44), vocal_dyn=eff_dv_r)
                 continue
 
             # -----------------------------------------------------------------
@@ -3005,6 +4968,8 @@ def _decode_difficulty_v12(
                     ti_q = int(np.clip(round(bq * 4.0), 0, T - 1))
                     if is_rest[ti_q]:
                         continue
+                    if has_v18_discrete_stems and j != cross_pos and (not bool(sub_real_atk[ti_q])):
+                        continue
                     b_x, h_y, _, _ = _body_at(bq)
                     a_sw = (j * (1.52 if lvl == 4 else 1.32)) * arc_dir
                     if j == cross_pos:
@@ -3014,11 +4979,13 @@ def _decode_difficulty_v12(
                     else:
                         xr_sw, xl_sw = _parallel_pair_orbit(b_x, 3.30 if lvl == 4 else 3.00, math.cos(a_sw), sep_half=1.02)
                         cy_p = _orbit_y(h_y, 1.55, math.sin(a_sw))
-                        if abs(bq - round(bq)) < 0.02 or lvl == 4:
-                            _emit_dot("right", bq, xr_sw, cy_p + 0.15)
-                            _emit_dot("left", bq, xl_sw, cy_p - 0.15)
+                        dv_sw = float(slot_dyn[ti_q])
+                        is_soft_sw = (dv_sw < 0.44) and (not bool(sub_unison[ti_q]))
+                        if (not is_soft_sw) and (abs(bq - round(bq)) < 0.02 or (lvl == 4 and dv_sw >= 0.65)):
+                            _emit_dot("right", bq, xr_sw, cy_p + 0.15, vocal_dyn=dv_sw)
+                            _emit_dot("left", bq, xl_sw, cy_p - 0.15, vocal_dyn=dv_sw)
                         else:
-                            _emit_dot(lead_h, bq, xr_sw if lead_h == "right" else xl_sw, cy_p)
+                            _emit_dot(lead_h, bq, xr_sw if lead_h == "right" else xl_sw, cy_p, vocal_dyn=dv_sw)
                 continue
 
             # -----------------------------------------------------------------
@@ -3028,8 +4995,8 @@ def _decode_difficulty_v12(
                 rail_h = lead_h
                 beat_h = "left" if rail_h == "right" else "right"
                 r_side = 1.0 if rail_h == "right" else -1.0
-                def_rr_len = 2.5 if lvl == 2 else ((1.5 if is_med_high_bpm else 2.0) if lvl == 3 else rail_len_b)
-                lock_rr = is_mid_bpm or (is_med_high_bpm and lvl >= 3)
+                def_rr_len = 2.5 if lvl == 2 else ((1.5 if (is_med_high_bpm or is_hot) else 2.0) if lvl == 3 else (1.0 if (has_v18_discrete_stems and not is_calm and not in_fade_out_tail) else rail_len_b))
+                lock_rr = is_mid_bpm or has_blueprint or (is_med_high_bpm and lvl >= 3) or (lvl == 3 and is_hot)
                 r_b0, r_b1, used_vspan_rr = _resolve_salient_rail_window(
                     pb0,
                     pb1,
@@ -3037,15 +5004,15 @@ def _decode_difficulty_v12(
                     focus_stem,
                     allow_start_shift=False,
                     min_len=def_rr_len if lock_rr else 1.0,
-                    max_len=def_rr_len if lock_rr else (2.5 if lvl >= 3 else 3.0),
+                    max_len=def_rr_len if lock_rr else (2.25 if lvl >= 3 else 2.50),
                 )
                 if used_vspan_rr:
                     saliency_stats["vocal_longtone_rails"] += 1
                 n_seg = max(3, int(round((r_b1 - r_b0) * 2.0)))
                 ang_step_r = (0.74 if lvl == 2 else (0.75 if lvl == 4 else (0.76 if lvl == 3 else 0.64))) * math.pi
                 q_ang0 = (k_ph * ang_step_r) * r_side
-                rad_x_r = {1: 3.55, 2: 4.18, 3: 4.08, 4: 4.18}[lvl]
-                rad_y_r = {1: 2.12, 2: 2.82, 3: 2.76, 4: 2.82}[lvl]
+                rad_x_r = {1: 3.55, 2: 4.38, 3: 4.42, 4: 4.48}[lvl]
+                rad_y_r = {1: 2.10, 2: 2.90, 3: 2.98, 4: 3.08}[lvl]
                 ctrl_one: list[tuple[float, float, float]] = []
                 for si in range(n_seg + 1):
                     frac = si / float(n_seg)
@@ -3056,7 +5023,7 @@ def _decode_difficulty_v12(
                     a_r = q_ang0 + (ang_step_r * 0.96) * frac * r_side
                     bulge_r = 1.0 + (0.25 if lvl == 2 else (0.26 if lvl == 3 else (0.34 if lvl == 4 else 0.06))) * math.sin(math.pi * frac)
                     rx_p = _single_hand_orbit_x(rail_h, b_x, rad_x_r * bulge_r, math.cos(a_r))
-                    pitch_lift = (0.30 if used_vspan_rr else 0.16) * float(pitch_smooth[qi_b])
+                    pitch_lift = (0.20 if used_vspan_rr else 0.10) * float(pitch_smooth[qi_b])
                     ry_p = float(np.clip(_orbit_y(h_y, rad_y_r * bulge_r, math.sin(a_r)) + pitch_lift + 0.12 * mod_y, -2.45, 3.05))
                     ctrl_one.append((round(bq, 3), rx_p, ry_p))
                 # 128 BPM Expert/Master の RAIL_BEAT_RELAY: 片手ライン + 反対手実発音独立打ち + 主役発音駆動テール
@@ -3131,284 +5098,336 @@ def _decode_difficulty_v12(
                         _emit_dot("right", pb0 + 3.5, xr_f4, _orbit_y(h_y, 2.05, 0.85))
                         _emit_dot("left", pb0 + 3.5, xl_f4, _orbit_y(h_y, 2.05, 0.85))
                     continue
-                # 反対の手：実発音ピッカーで歌やドラム/ベースの裏拍アクセントを気持ちよく拾う（次小節頭の同手安全間隔を確保）！
-                if not (lvl == 1 and (not is_hot) and e_norm < (0.38 if is_mid_bpm else 0.48)):
+                # 反対の手：v15 左右独立（片手レール中に反対手が動的6頂点対角スラッシュで鮮烈にパンチ！）
+                if not (lvl == 1 and (not is_hot) and e_norm < (0.38 if is_mid_bpm else 0.52)):
                     if is_mid_bpm:
                         ind_step = 1.0 if lvl == 1 else (0.5 if (lvl == 2 and is_hot) else 1.0)
                     else:
-                        ind_step = 2.0 if ((lvl == 1 and not is_hot) or (lvl == 2 and (not is_hot) and e_norm < 0.42) or (lvl == 3 and e_norm < 0.28)) else (1.0 if lvl <= 2 else 0.5)
+                        ind_step = 2.0 if ((lvl == 1 and not is_hot) or (lvl == 2 and (not is_hot) and e_norm < 0.58) or (lvl == 3 and (not is_hot) and e_norm < 0.42)) else (1.0 if lvl <= 2 else (0.50 if (lvl == 3 and is_hot) else (0.80 if lvl == 3 else (0.50 if is_hot else 0.85))))
                     ind_start = r_b0 + (0.5 if (is_mid_bpm and lvl >= 2) else (1.0 if lvl <= 2 else 0.5))
                     min_opp_end_gap = max(0.50, math.ceil((min_same_s / spb + 0.03) * 2.0) / 2.0) if lvl <= 2 else 0.50
                     opp_end_b = pb1 - min_opp_end_gap
+                    max_opp_cnt = {1: 2, 2: 3 if is_hot else 2, 3: 5 if is_hot else 3, 4: 8 if (not is_calm and not in_fade_out_tail) else 4}[lvl]
                     fb_opp: list[float] = []
                     bq_f = ind_start
-                    while bq_f <= opp_end_b + 1e-4:
+                    step_fb = 0.25 if (has_v18_discrete_stems and lvl == 4 and not is_calm and not in_fade_out_tail) else max(0.5, round(ind_step * 2.0) / 2.0)
+                    while bq_f <= opp_end_b + 1e-4 and len(fb_opp) < max_opp_cnt:
                         fb_opp.append(round(bq_f, 3))
-                        bq_f += ind_step
-                    picked_opp = _select_salient_beats_in_window(
-                        ind_start,
-                        opp_end_b,
-                        len(fb_opp),
-                        allow_16th_here=(lvl == 4 and is_hot),
-                        min_dt_sec=max(min_same_s * 1.05, spb * ind_step * (0.92 if lvl == 1 else 0.78)),
-                        max_stream_run=4,
-                        stream_dt_lim=0.12,
-                        fallback_beats=fb_opp,
-                    )
+                        bq_f += step_fb
+                    bp_rel_opp = bp.get("rel_opp") if has_blueprint else None
+                    if bp_rel_opp:
+                        picked_opp = [round(pb0 + off_o, 3) for off_o in bp_rel_opp if pb0 + off_o <= opp_end_b + 1e-4 and (not is_rest[int(np.clip(round((pb0 + off_o) * 4.0), 0, T - 1))])]
+                    else:
+                        picked_opp = _select_salient_beats_in_window(
+                            ind_start,
+                            opp_end_b,
+                            min(max_opp_cnt, max(1, len(fb_opp))),
+                            allow_16th_here=(lvl == 4 or (lvl >= 3 and is_hot)),
+                            min_dt_sec=max(min_same_s * 1.02, 0.145 if lvl == 4 else (0.195 if lvl == 3 else 0.32)),
+                            max_stream_run=4 if lvl == 4 else 3,
+                            stream_dt_lim=0.16 if lvl == 4 else 0.18,
+                            fallback_beats=fb_opp,
+                            allow_vocal_burst=False,
+                            focus_is_vocal=(focus_stem == "vocals"),
+                        )
+                        if occ == 1:
+                            bp["rel_opp"] = [round(b_o - pb0, 3) for b_o in picked_opp]
                     for k_b, b_emit_b in enumerate(picked_opp):
+                        ti_ob = int(np.clip(round(b_emit_b * 4.0), 0, T - 1))
+                        dv_ob = float(slot_dyn[ti_ob])
                         b_x, h_y, _, _ = _body_at(b_emit_b)
-                        step_ang_b = 2.25 if ind_step >= 1.9 else (1.76 if lvl == 4 else (1.38 if lvl == 3 else 1.28))
-                        ang_b = (step_ang_b * k_b + q_ang0) * (-r_side)
-                        amp_b = 4.40 if lvl == 4 else (4.28 if lvl == 3 else 4.05)
-                        bx_p = _single_hand_orbit_x(beat_h, b_x, amp_b, math.cos(ang_b))
-                        by_p = _orbit_y(h_y, 3.00 if lvl == 4 else (2.88 if lvl == 3 else 2.65), math.sin(ang_b))
-                        _emit_dot(beat_h, b_emit_b, bx_p, by_p)
-                # 148〜172 BPM (アイドル等) の Expert は短い片手ライン後に主役手の実音着地グルーヴを添える！
-                if is_med_high_bpm and lvl == 3 and (not is_calm):
-                    picked_rh = _select_salient_beats_in_window(
-                        max(pb0 + 2.0, r_end_rr + 0.48),
-                        pb1 - 0.50,
-                        4,
-                        allow_16th_here=False,
-                        min_dt_sec=max(min_same_s * 1.05, spb * 0.45),
-                        fallback_beats=[pb0 + 2.0, pb0 + 2.5, pb0 + 3.0, pb0 + 3.5],
-                    )
-                    for k_rh, b_rh in enumerate(picked_rh):
-                        b_x, h_y, _, _ = _body_at(b_rh)
-                        a_rh = (q_ang0 + 1.38 * (k_rh + 1)) * r_side
-                        _emit_dot(rail_h, b_rh, _single_hand_orbit_x(rail_h, b_x, 3.75, math.cos(a_rh)), _orbit_y(h_y, 2.55, math.sin(a_rh)))
+                        # v18: Master インスト間奏でレール終了後に実物理アタック強打なら両手決めポーズで気持ちよく解放！
+                        if has_v18_discrete_stems and lvl == 4 and (not is_calm) and (not in_fade_out_tail) and b_emit_b >= r_end_rr + 0.35 and (bool(sub_unison[ti_ob]) or dv_ob >= 0.45) and _can_place("right", b_emit_b * spb) and _can_place("left", b_emit_b * spb):
+                            xr_o, yr_o, xl_o, yl_o = _pose_pair_xy((k_ph + k_b) % 6, b_x, h_y, -r_side, amp_s=1.10, beat_q=b_emit_b, dyn_val=max(dv_ob, 0.85))
+                            _emit_dot("right", b_emit_b, xr_o, yr_o, pose_lock=True, vocal_dyn=max(dv_ob, 0.85))
+                            _emit_dot("left", b_emit_b, xl_o, yl_o, pose_lock=True, vocal_dyn=max(dv_ob, 0.85))
+                        else:
+                            bx_p, by_p = _diamond_slash_xy(
+                                beat_h,
+                                k_b + k_ph,
+                                b_x,
+                                h_y,
+                                -r_side,
+                                amp_s=1.08 if lvl == 4 else (1.06 if lvl == 3 else 1.00),
+                                beat_q=b_emit_b,
+                                dyn_val=dv_ob,
+                            )
+                            _emit_dot(beat_h, b_emit_b, bx_p, by_p, pose_lock=(dv_ob >= 0.44), vocal_dyn=dv_ob)
+                # Master/Expert のサビでレール終端後に明確な間があり、強拍以上なら両手決めポーズへ合流！
+                if lvl >= 3 and is_hot and (not is_calm) and (r_end_rr + 0.48) <= (pb1 - 0.50):
+                    b_fin_rr = round((pb1 - 0.50) * 4.0) / 4.0
+                    ti_frr = int(np.clip(round(b_fin_rr * 4.0), 0, T - 1))
+                    dv_frr = float(slot_dyn[ti_frr])
+                    if (not is_rest[ti_frr]) and dv_frr >= 0.44:
+                        b_x, h_y, _, _ = _body_at(b_fin_rr)
+                        xr_rr, yr_rr, xl_rr, yl_rr = _pose_pair_xy((k_ph + 1) % 6, b_x, h_y, r_side, amp_s=1.08 if lvl == 4 else 1.06, beat_q=b_fin_rr, dyn_val=dv_frr)
+                        _emit_dot("right", b_fin_rr, xr_rr, yr_rr, pose_lock=True, vocal_dyn=dv_frr)
+                        _emit_dot("left", b_fin_rr, xl_rr, yl_rr, pose_lock=True, vocal_dyn=dv_frr)
                 continue
 
             # -----------------------------------------------------------------
-            # (H) CLIMAX_ARC_STREAM: 王道・滑らか大円弧ストリーム＋両手解放インパクト締め
+            # (H) CLIMAX_ARC_STREAM -> v16 VOCAL_DYNAMICS_SLASH_POSE:
+            #     ボーカル強弱ダイナミクス連動 × 2〜3音語感刻み × 動的6種決めポーズ＆対角スラッシュ！
             # -----------------------------------------------------------------
             if pat == "CLIMAX_ARC_STREAM" and lvl >= 2:
                 stream_bursts_used += 1
-                st_hits = int(prof["stream_hits"])
-                if (is_final_ch or is_med_high_bpm) and lvl == 4:
-                    st_hits = min(13, st_hits + 1)
-                b_x0, h_y0, _, _ = _body_at(pb0)
-                if not is_rest[s0]:
-                    xr_0, xl_0 = _pair_xs(b_x0 * 1.05, 2.85)
-                    _emit_dot("right", pb0, xr_0, h_y0 * 0.92 + 1.15)
-                    _emit_dot("left", pb0, xl_0, h_y0 * 0.92 + 1.15)
-                st_b0 = pb0 + 0.5
-                lead_first = (lead_h == "right")
-                for ks in range(st_hits):
-                    bq = st_b0 + ks * 0.25
-                    if bq > pb1 - 0.25 or bq > end_beat:
-                        break
-                    h_st = "right" if ((ks % 2 == 0) == lead_first) else "left"
+                if lvl == 2:
+                    fb_pose = [pb0, pb0 + 0.75, pb0 + 1.75, pb0 + 2.75]
+                    min_dt_p = max(0.24, spb * 0.72)
+                elif lvl == 3:
+                    fb_pose = [pb0, pb0 + 0.50, pb0 + 1.50, pb0 + 2.50, pb0 + 3.25]
+                    min_dt_p = max(0.165, spb * 0.49)
+                else:
+                    fb_pose = [pb0, pb0 + 0.50, pb0 + 1.25, pb0 + 1.75, pb0 + 2.50, pb0 + 3.00, pb0 + 3.50]
+                    min_dt_p = max(0.155, spb * 0.46)
+                pose_end_lim = min(pb1 - (0.75 if lvl == 2 else 0.45), end_beat)
+                bp_rel_pose = bp.get("rel_pose") if has_blueprint else None
+                if bp_rel_pose:
+                    picked_pose = [
+                        round(pb0 + off_p, 3)
+                        for off_p in bp_rel_pose
+                        if pb0 + off_p <= pose_end_lim + 1e-4 and (not is_rest[int(np.clip(round((pb0 + off_p) * 4.0), 0, T - 1))])
+                    ]
+                else:
+                    picked_pose = _select_salient_beats_in_window(
+                        pb0,
+                        pose_end_lim,
+                        len(fb_pose),
+                        allow_16th_here=(lvl >= 2),
+                        min_dt_sec=min_dt_p,
+                        max_stream_run=3,
+                        stream_dt_lim=0.18,
+                        fallback_beats=fb_pose,
+                        allow_vocal_burst=(lvl >= 3 and focus_stem == "vocals"),
+                        focus_is_vocal=(focus_stem == "vocals"),
+                    )
+                    if (not picked_pose or picked_pose[0] > pb0 + 0.55) and (not is_rest[s0]) and float(slot_dyn[s0]) >= 0.44:
+                        picked_pose = [round(pb0, 3)] + picked_pose[: max(0, len(fb_pose) - 1)]
+                    if occ == 1:
+                        bp["rel_pose"] = [round(b_p - pb0, 3) for b_p in picked_pose]
+                slash_cnt = {"right": 0, "left": 0}
+                pose_step = 0
+                last_h_climax = lead_h
+                dbl_cap_climax = 2 if lvl == 2 else (3 if lvl == 3 else 5)
+                for kp, bq in enumerate(picked_pose):
+                    if bq > pb1 - 0.35 or bq > end_beat:
+                        continue
+                    ti_p = int(np.clip(round(bq * 4.0), 0, T - 1))
+                    dv_p = float(slot_dyn[ti_p])
+                    voc_p = float(sub_voc[ti_p])
                     b_x, h_y, _, _ = _body_at(bq)
-                    hand_k = ks // 2
-                    theta = (hand_k * ((1.78 if is_med_high_bpm else 1.68) if lvl == 4 else (1.30 if lvl == 3 else 1.18)) - 0.6) * arc_dir
-                    rad_st = (4.46 if is_med_high_bpm else 4.30) if lvl == 4 else (3.40 if lvl == 3 else 3.55)
-                    sx = _single_hand_orbit_x(h_st, b_x, rad_st, math.cos(theta))
-                    sy = _orbit_y(h_y, (2.05 if is_med_high_bpm else 2.88) if lvl == 4 else (2.05 if lvl == 3 else 1.92), math.sin(theta))
-                    _emit_dot(h_st, bq, sx, sy, is_stream=True)
-                fin_b = st_b0 + st_hits * 0.25
-                if lvl == 4 and fin_b <= pb1 - 0.125 and fin_b <= end_beat:
-                    b_xf, h_yf, _, _ = _body_at(fin_b)
-                    xr_f, xl_f = _pair_xs(b_xf * 1.05, 3.05)
-                    _emit_dot("right", fin_b, xr_f, h_yf * 0.92 + 1.20, is_stream=True)
-                    _emit_dot("left", fin_b, xl_f, h_yf * 0.92 + 1.20, is_stream=True)
+                    dt_prev_p = (bq - picked_pose[kp - 1]) * spb if kp > 0 else 9.0
+                    dt_next_p = (picked_pose[kp + 1] - bq) * spb if (kp + 1 < len(picked_pose)) else 9.0
+                    # 純粋な 16 分語感バースト (<=0.135s) の前振り音（かつ非本命強拍）だけコンパクト片手刻み！
+                    # 8 分音符 (0.167s+) はそのままボーカル強弱通りに大空間スラッシュ＆両手決めポーズを解放！
+                    is_burst_lead = (dt_next_p <= 0.135) and (voc_p < 0.72)
+                    is_burst_land = (dt_prev_p <= 0.135) and (dt_next_p > 0.135)
+                    is_strong_p = (dv_p >= 0.72) or bool(sub_unison[ti_p])
+                    is_soft_p = (dv_p < 0.44) and (not bool(sub_unison[ti_p]))
+                    # v16 鉄則: 弱拍や16分前振りには両手同時押しを出さず、強拍・ユニゾン・バースト着地で両手決めポーズ！
+                    want_pose_here = (
+                        (pose_step < dbl_cap_climax)
+                        and (not is_soft_p)
+                        and (not is_burst_lead)
+                        and (
+                            is_strong_p
+                            or is_burst_land
+                            or (kp == 0 and dv_p >= 0.50)
+                            or (kp == len(picked_pose) - 1 and dv_p >= 0.50 and len(picked_pose) >= 3)
+                            or (lvl == 4 and kp == len(picked_pose) // 2 and dv_p >= 0.48)
+                        )
+                    )
+                    # Master は 0.142s 以上で強拍両手決めポーズを積極的に発火して爆発力＆大空間スナップを両立！
+                    min_dbl_dt = 0.142 if lvl == 4 else max(0.155, min_same_s * 0.92)
+                    if want_pose_here and dt_prev_p >= min_dbl_dt:
+                        pid_c = (k_ph + pose_step) % 6
+                        pose_step += 1
+                        eff_dv_pose = max(dv_p, 0.88)
+                        xr_c, yr_c, xl_c, yl_c = _pose_pair_xy(pid_c, b_x, h_y, arc_dir, amp_s=1.08 if lvl == 4 else (1.06 if lvl == 3 else 1.00), beat_q=bq, dyn_val=eff_dv_pose)
+                        _emit_dot("right", bq, xr_c, yr_c, pose_lock=True, vocal_dyn=eff_dv_pose)
+                        _emit_dot("left", bq, xl_c, yl_c, pose_lock=True, vocal_dyn=eff_dv_pose)
+                        if bool(sub_unison[ti_p]):
+                            saliency_stats["unison_double_hits"] += 1
+                    else:
+                        if dt_prev_p <= 0.135:
+                            h_sl = "left" if last_h_climax == "right" else "right"
+                        else:
+                            h_sl = lead_h if (kp % 3 != 2) else ("left" if lead_h == "right" else "right")
+                        last_h_climax = h_sl
+                        slash_cnt[h_sl] += 1
+                        eff_dv_sl = min(dv_p, 0.36) if is_burst_lead else (max(dv_p, 0.88) if (is_burst_land or is_strong_p) else dv_p)
+                        sx, sy = _diamond_slash_xy(
+                            h_sl,
+                            slash_cnt[h_sl] + k_ph,
+                            b_x,
+                            h_y,
+                            arc_dir if h_sl == "right" else -arc_dir,
+                            amp_s=1.08 if lvl == 4 else (1.06 if lvl == 3 else 1.00),
+                            beat_q=bq,
+                            dyn_val=eff_dv_sl,
+                        )
+                        _emit_dot(h_sl, bq, sx, sy, is_stream=(dt_prev_p <= 0.135 or is_burst_lead), pose_lock=(eff_dv_sl >= 0.44), vocal_dyn=eff_dv_sl)
                 continue
 
             # -----------------------------------------------------------------
-            # (I) SYMMETRIC_BLOOM_SWAY & GROOVE_SYNC_DOTS: 王道大弧開花ワイパー＆実音同期グルーヴ刻み
+            # (I) SYMMETRIC_BLOOM_SWAY & GROOVE_SYNC_DOTS:
+            #     v16 ボーカル強弱ダイナミクス連動 × 2〜3音語感刻み × 決めポーズ＆対角スラッシュ！
             # -----------------------------------------------------------------
-            # 明確な 4 段階密度階段＆エネルギー連続連動（全難易度 r >= +0.48 & Master/Expert EPS比 >= 1.28！中速BPM適応込み！）
             is_bloom = (pat == "SYMMETRIC_BLOOM_SWAY")
             step_inc = 1 if (prof["allow_16th"] and (is_hot or is_mid_bpm or focus_stem == "vocals")) else 2
             cand_slots: list[tuple[float, int]] = []
-            for ti in range(s0, s1, step_inc):
+            slot_end_lim = max(s0 + 4, s1 - (3 if lvl == 1 else 2))
+            has_any_real_here = bool(np.any(sub_real_atk[s0:slot_end_lim])) if has_v18_discrete_stems else False
+            for ti in range(s0, slot_end_lim, step_inc):
                 if ti == 0 or is_rest[ti]:
+                    continue
+                if has_v18_discrete_stems and has_any_real_here and (not bool(sub_real_atk[ti])):
                     continue
                 if lvl == 2 and (not is_mid_bpm) and ti >= s1 - 2:
                     continue
                 sc_t = float(music_hit_score[ti])
-                if sub_dom_stem[ti] == "vocals" and float(sub_voc[ti]) >= 0.24:
-                    sc_t += 0.18 + (0.10 if sub_syncop[ti] else 0.0)
+                voc_t = float(sub_voc[ti])
+                if voc_t >= 0.72:
+                    sc_t += 0.42 + (0.10 if sub_syncop[ti] else 0.0)
+                elif sub_dom_stem[ti] == "vocals" and voc_t >= 0.44:
+                    sc_t += 0.22 + (0.10 if sub_syncop[ti] else 0.0)
                 elif sub_unison[ti]:
-                    sc_t += 0.22
-                elif sub_dom_stem[ti] == focus_stem and float(sub_salience[ti]) >= 0.34:
+                    sc_t += 0.28
+                elif sub_dom_stem[ti] == focus_stem and float(sub_salience[ti]) >= 0.36:
                     sc_t += 0.12
-                if ti % 4 == 0:
-                    sc_t += 0.18
-                elif ti % 4 == 2:
-                    sc_t += 0.08
+                if focus_stem == "vocals" and voc_t < 0.30 and (not sub_unison[ti]):
+                    sc_t -= 0.22
+                # フライング弱拍ブロック：直前/直後 ±0.25拍に本命ボーカル強拍があれば弱い側を大減点！
+                for nb_i in (ti - 1, ti + 1):
+                    if s0 <= nb_i < slot_end_lim and 0 <= nb_i < T:
+                        nb_v = float(sub_voc[nb_i])
+                        if nb_v >= 0.70 and nb_v >= voc_t + 0.25:
+                            sc_t -= 0.55
+                            break
+                if (not has_v18_discrete_stems) or bool(sub_real_atk[ti]):
+                    if ti % 4 == 0:
+                        sc_t += 0.12
+                    elif ti % 4 == 2:
+                        sc_t += 0.06
                 cand_slots.append((sc_t, ti))
             cand_slots.sort(reverse=True)
 
-            # 128 BPM (EDM) の Master/Expert 非静 GROOVE_SYNC_DOTS/SYMMETRIC_BLOOM_SWAY も主役実発音ピッカーで駆動！
-            if is_mid_bpm and lvl >= 3 and (not is_calm):
-                oh_g = "left" if lead_h == "right" else "right"
-                if lvl == 4:
-                    # 4拍を 0.5拍息継ぎ付き 4区間 (0..0.5, 1..1.5, 2..2.5, 3..3.5) の 3連×4 へ分割し stream=0 & フルEPS確保！
-                    picked_g: list[float] = []
-                    for blk_b in (0.0, 1.0, 2.0, 3.0):
-                        w0_g = pb0 + blk_b
-                        w1_g = min(pb0 + blk_b + 0.50, pb1 - 0.45, end_beat)
-                        if w0_g <= w1_g + 1e-4:
-                            picked_g.extend(
-                                _select_salient_beats_in_window(
-                                    w0_g,
-                                    w1_g,
-                                    3,
-                                    allow_16th_here=True,
-                                    min_dt_sec=0.105,
-                                    max_stream_run=4,
-                                    stream_dt_lim=0.125,
-                                    fallback_beats=[w0_g, w0_g + 0.25, w0_g + 0.50],
-                                )
-                            )
-                else:
-                    fb_g = [pb0 + 0.0, pb0 + 0.50, pb0 + 1.0, pb0 + 1.50, pb0 + 1.75, pb0 + 2.0, pb0 + 2.50, pb0 + 3.0]
-                    picked_g = _select_salient_beats_in_window(
-                        pb0,
-                        min(pb0 + 3.00, pb1 - 0.45, end_beat),
-                        len(fb_g),
-                        allow_16th_here=True,
-                        min_dt_sec=0.105,
-                        max_stream_run=5,
-                        stream_dt_lim=0.125,
-                        fallback_beats=fb_g,
-                    )
-                    if pb0 + 3.50 <= min(pb1 - 0.45, end_beat) + 1e-4 and (not is_rest[int(np.clip(round((pb0 + 3.50) * 4.0), 0, T - 1))]):
-                        if not picked_g or (pb0 + 3.50 - picked_g[-1]) >= 0.45:
-                            picked_g.append(round(pb0 + 3.50, 3))
-                last_hg = lead_h
-                same_rg = 0
-                for kg, bq_g in enumerate(picked_g):
-                    ti_g = int(np.clip(round(bq_g * 4.0), 0, T - 1))
-                    b_x, h_y, _, _ = _body_at(bq_g)
-                    a_g = ((1.92 if lvl == 4 else 1.66) * kg + 0.35) * arc_dir
-                    yg = float(np.clip(_orbit_y(h_y, 3.05 if lvl == 4 else 2.90, math.sin(a_g)) + 0.16 * float(pitch_smooth[ti_g]), -2.45, 3.05))
-                    qm_g = int(round(bq_g * 4.0)) % 4
-                    prev_cl_g = kg > 0 and (bq_g - picked_g[kg - 1]) < 0.45
-                    want_bg = (
-                        bool(sub_unison[ti_g])
-                        or (lvl == 4 and (qm_g == 0 or (kg < 6 and qm_g == 1)))
-                        or (lvl == 3 and (not prev_cl_g) and (kg in (0, len(picked_g) - 1) or qm_g == 0 or (qm_g == 2 and kg == 1)))
-                    )
-                    if want_bg:
-                        xr_g, xl_g = _parallel_pair_orbit(b_x, 4.44 if lvl == 4 else 4.35, math.cos(a_g), sep_half=1.02)
-                        if lvl == 4:
-                            _emit_mid_m4_safe("right", bq_g, xr_g, yg)
-                            _emit_mid_m4_safe("left", bq_g, xl_g, yg)
-                        else:
-                            _emit_dot("right", bq_g, xr_g, yg)
-                            _emit_dot("left", bq_g, xl_g, yg)
-                        if sub_unison[ti_g]:
-                            saliency_stats["unison_double_hits"] += 1
-                        same_rg = 0
-                    else:
-                        if lvl == 4:
-                            hg = lead_h if kg < len(picked_g) // 2 else oh_g
-                        elif prev_cl_g or same_rg >= 2:
-                            hg = oh_g if last_hg == lead_h else lead_h
-                            same_rg = 1
-                        else:
-                            hg = last_hg
-                            same_rg += 1
-                        last_hg = hg
-                        gx_s = _single_hand_orbit_x(hg, b_x, 4.44 if lvl == 4 else 4.32, math.cos(a_g))
-                        if lvl == 4:
-                            _emit_mid_m4_safe(hg, bq_g, gx_s, yg)
-                        else:
-                            _emit_dot(hg, bq_g, gx_s, yg)
-                continue
-
-            base_slots = {1: 2, 2: 3, 3: 6, 4: 12}[lvl] + (({1: 1, 2: 4, 3: 10, 4: 14}[lvl]) if is_mid_bpm else ({1: 0, 2: 0, 3: 4, 4: 10}[lvl] if is_med_high_bpm else 0))
+            # v18: Master のインスト区間（非静寂・非フェード帯）は実物理アタックを余さずダイナミック採音！
+            base_slots = {1: 2, 2: 2, 3: 3, 4: 8 if has_v18_discrete_stems else 5}[lvl]
             if is_hot or ((not has_blueprint) and e_norm >= 0.72):
-                base_slots += {1: 2, 2: 3, 3: 6, 4: 6}[lvl]
-            elif is_calm or e_norm < 0.34:
-                base_slots = max(1 if lvl == 1 else 2, base_slots - (4 if (is_mid_bpm and lvl >= 2) else (3 if lvl == 3 else 2)))
+                base_slots += {1: 1, 2: 2, 3: 2, 4: 4}[lvl]
+            elif is_calm or e_norm < 0.44:
+                base_slots = max(1 if lvl <= 2 else 2, base_slots - (1 if lvl == 3 else (3 if lvl == 4 else 1)))
 
             picked_ti: list[int] = []
-            min_slot_dt = (
-                0.080 if (lvl == 4 and (is_hot or is_mid_bpm))
-                else (0.108 if (is_mid_bpm and lvl == 3)
-                else (0.215 if (lvl == 2 and not is_mid_bpm) else float(prof["min_any_sec"])))
-            )
-            for sc_v, ti in cand_slots:
-                if is_mid_bpm and lvl >= 3 and ti >= s1 - 2:
-                    continue  # 次フレーズ頭への 0.25拍近接重複を防止
-                if len(picked_ti) >= base_slots:
-                    break
-                if sc_v < (0.14 if is_hot else 0.22) and len(picked_ti) >= (1 if lvl == 1 else 2):
-                    continue
-                if any(abs(ti - pj) * step_sec < min_slot_dt * 0.92 for pj in picked_ti):
-                    continue
-                if lvl in (2, 3, 4):
-                    dt_lim = 0.215 if (lvl == 2 and not is_mid_bpm) else (0.195 if lvl == 2 else (0.112 if is_mid_bpm else (0.135 if (is_med_high_bpm and lvl == 4) else 0.158)))
-                    max_r = 3 if lvl == 2 else (7 if is_mid_bpm else (6 if (is_med_high_bpm and lvl == 4) else 4))
+            bp_rel_ti = bp.get("rel_ti") if has_blueprint else None
+            if bp_rel_ti:
+                for rel_off in bp_rel_ti:
+                    ti_m = s0 + int(rel_off)
+                    if 0 < ti_m < min(s1, T) and (not is_rest[ti_m]):
+                        picked_ti.append(ti_m)
+                picked_ti = sorted(set(picked_ti))
+            else:
+                min_slot_dt = {1: 0.34, 2: 0.24, 3: 0.165, 4: 0.140 if has_v18_discrete_stems else 0.155}[lvl]
+                max_dense_in_ph = {1: 2, 2: 2, 3: 3, 4: 4 if has_v18_discrete_stems else 3}[lvl]
+                allow_vburst_g = (lvl >= 3) and (focus_stem == "vocals") and (not is_calm)
+                for sc_v, ti in cand_slots:
+                    if len(picked_ti) >= base_slots:
+                        break
+                    if sc_v < (0.14 if is_hot else 0.22) and len(picked_ti) >= (1 if lvl == 1 else 2):
+                        continue
+                    min_dt_cur = min_slot_dt * 0.94
+                    if allow_vburst_g and float(sub_voc[ti]) >= 0.68:
+                        ex_fp = sum(1 for a_p, b_p in zip(sorted(picked_ti), sorted(picked_ti)[1:]) if (b_p - a_p) * step_sec <= 0.135)
+                        tr_v = sorted(picked_ti + [ti])
+                        ix_v = tr_v.index(ti)
+                        lv_c = ix_v
+                        while lv_c > 0 and (tr_v[lv_c] - tr_v[lv_c - 1]) * step_sec <= 0.225:
+                            lv_c -= 1
+                        hv_c = ix_v
+                        while hv_c + 1 < len(tr_v) and (tr_v[hv_c + 1] - tr_v[hv_c]) * step_sec <= 0.225:
+                            hv_c += 1
+                        r_v = tr_v[lv_c : hv_c + 1]
+                        nw_fp = sum(1 for a_p, b_p in zip(tr_v, tr_v[1:]) if (b_p - a_p) * step_sec <= 0.135)
+                        if len(r_v) <= 3 and nw_fp <= 2 and (ex_fp == 0 or len(r_v) == 3) and all(float(sub_voc[rv]) >= 0.64 for rv in r_v):
+                            min_dt_cur = max(0.082, step_sec * 0.92)
+                    if any(abs(ti - pj) * step_sec < min_dt_cur for pj in picked_ti):
+                        continue
                     tr = sorted(picked_ti + [ti])
                     rc, bad = 1, False
                     for a_t, b_t in zip(tr, tr[1:]):
-                        if (b_t - a_t) * step_sec <= dt_lim:
+                        if (b_t - a_t) * step_sec <= 0.225:
                             rc += 1
-                            if rc >= max_r:
+                            if rc > max_dense_in_ph:
                                 bad = True
                                 break
                         else:
                             rc = 1
                     if bad:
                         continue
-                picked_ti.append(ti)
-            picked_ti.sort()
+                    picked_ti.append(ti)
+                picked_ti.sort()
+                if occ == 1:
+                    bp["rel_ti"] = [int(ti - s0) for ti in picked_ti]
 
             h_step_cnt = {"right": 0, "left": 0}
+            pose_g_step = 0
             for j_p, ti in enumerate(picked_ti):
                 bq = float(beats[ti])
+                dv_g = float(slot_dyn[ti])
+                voc_g = float(sub_voc[ti])
                 b_x, h_y, rm, lm = _body_at(bq)
-                ang_d = ((1.76 if lvl == 4 else ((1.18 if is_med_high_bpm else 1.38) if lvl == 3 else 1.22)) * j_p + 0.35) * arc_dir
                 is_strong_beat = (ti % 4 == 0)
-                is_half_b = (ti % 2 == 0)
-                is_uni_here = bool(sub_unison[ti])
+                is_uni_here = bool(sub_unison[ti]) and float(sub_salience[ti]) >= 0.66
+                dt_prev_g = (bq - float(beats[picked_ti[j_p - 1]])) * spb if j_p > 0 else 9.0
+                dt_next_g = (float(beats[picked_ti[j_p + 1]]) - bq) * spb if (j_p + 1 < len(picked_ti)) else 9.0
+                is_burst_lead_g = (dt_next_g <= 0.135) and (voc_g < 0.72)
+                is_burst_land_g = (dt_prev_g <= 0.135) and (dt_next_g > 0.135)
+                is_strong_g = (dv_g >= 0.72) or is_uni_here
+                is_soft_g = (dv_g < 0.44) and (not is_uni_here)
+                # v16 鉄則: 弱拍・16分前振りには両手同時押し禁止！強拍・ユニゾン・バースト着地で両手決めポーズ！
+                min_dbl_dt_g = 0.142 if lvl == 4 else max(0.155, min_same_s * 0.92)
                 want_dbl = (
-                    (is_uni_here and (lvl >= 2 or is_hot))
-                    or (is_bloom and is_strong_beat and (lvl >= 2 or is_hot))
-                    or (is_strong_beat and (is_hot or (is_mid_bpm and lvl >= 3)) and lvl >= 2)
-                    or (is_mid_bpm and lvl == 4 and is_half_b and (not is_calm))
-                    or (is_med_high_bpm and lvl == 4 and is_hot and is_half_b)
-                    or (is_med_high_bpm and lvl == 3 and is_hot and is_half_b and (j_p % 2 == 0))
-                    or (lvl == 1 and is_strong_beat and (is_mid_bpm or (is_hot and j_p == 0)))
-                ) and (not is_calm) and (not (is_mid_bpm and j_p > 0 and (ti - picked_ti[j_p - 1]) < 2))
+                    (not is_soft_g)
+                    and (not is_burst_lead_g)
+                    and (not is_calm)
+                    and (is_hot or e_norm >= 0.48)
+                    and (dt_prev_g >= min_dbl_dt_g)
+                    and (
+                        (is_strong_g and (lvl >= 2 or (is_strong_beat and is_hot)))
+                        or (has_v18_discrete_stems and lvl == 4 and bool(sub_real_atk[ti]) and dv_g >= 0.44)
+                        or (is_burst_land_g and lvl >= 3)
+                        or (is_bloom and (is_strong_beat or j_p == len(picked_ti) - 1) and dv_g >= 0.50 and (lvl >= 3 or is_hot))
+                    )
+                )
 
                 if want_dbl:
                     if is_uni_here:
                         saliency_stats["unison_double_hits"] += 1
-                    if is_med_high_bpm and lvl == 4:
-                        h_step_cnt["right"] += 1
-                        h_step_cnt["left"] += 1
-                        ang_d = (1.66 * h_step_cnt["right"] + 0.35) * arc_dir
-                    if (is_bloom and (j_p % 4 == 0)) or (lvl == 1 and (not is_mid_bpm)):
-                        xr_d, xl_d = _parallel_pair_orbit(b_x, 3.65 if lvl == 4 else (3.35 if lvl == 3 else 2.95), math.cos(ang_d), sep_half=2.68 if lvl == 1 else 2.20)
-                        py_b = _orbit_y(h_y, (2.05 if is_med_high_bpm else 2.85) if lvl == 4 else 2.15, math.sin(ang_d))
-                        _emit_dot("right", bq, xr_d, py_b + 0.14 * rm, is_stream=(is_mid_bpm and lvl == 4))
-                        _emit_dot("left", bq, xl_d, py_b + 0.14 * lm, is_stream=(is_mid_bpm and lvl == 4))
-                    else:
-                        xr_w, xl_w = _parallel_pair_orbit(b_x, 4.42 if lvl == 4 else (4.35 if lvl == 3 else 4.10), math.cos(ang_d), sep_half=0.92 if lvl == 4 else 1.00)
-                        py_w = _orbit_y(h_y, (2.05 if is_med_high_bpm else 3.00) if lvl == 4 else 2.75, math.sin(ang_d))
-                        _emit_dot("right", bq, xr_w, py_w + 0.14 * rm, is_stream=(is_mid_bpm and lvl == 4))
-                        _emit_dot("left", bq, xl_w, py_w + 0.14 * lm, is_stream=(is_mid_bpm and lvl == 4))
+                    pose_seq_id = (k_ph + pose_g_step + (1 if is_bloom else 0)) % 6
+                    pose_g_step += 1
+                    eff_dv_g = max(dv_g, 0.88)
+                    xr_p, yr_p, xl_p, yl_p = _pose_pair_xy(
+                        pose_seq_id,
+                        b_x,
+                        h_y,
+                        arc_dir,
+                        amp_s=1.08 if lvl == 4 else (1.06 if lvl == 3 else (1.00 if lvl == 2 else 0.90)),
+                        beat_q=bq,
+                        dyn_val=eff_dv_g,
+                    )
+                    _emit_dot("right", bq, xr_p, yr_p + 0.08 * rm, pose_lock=True, vocal_dyn=eff_dv_g)
+                    _emit_dot("left", bq, xl_p, yl_p + 0.08 * lm, pose_lock=True, vocal_dyn=eff_dv_g)
                 else:
-                    dt_prev_same = bq * spb - hand_busy_until[prev_single_hand]
-                    if is_mid_bpm and lvl >= 3 and dt_prev_same < 0.165:
-                        h_pick = "left" if prev_single_hand == "right" else "right"
+                    if dt_prev_g <= 0.135:
+                        # 16分 2〜3音ボーカル語感刻みの最中は必ず左右掛け合いで軽快に叩く！
+                        other_h = "left" if prev_single_hand == "right" else "right"
+                        h_pick = other_h
                         prev_single_run = 1
-                    elif lvl == 4:
-                        if prev_single_run < 4 and dt_prev_same >= 0.165 and _can_place(prev_single_hand, bq * spb):
-                            h_pick = prev_single_hand
-                            prev_single_run += 1
-                        else:
-                            other_h = "left" if prev_single_hand == "right" else "right"
-                            h_pick = other_h if _can_place(other_h, bq * spb) else prev_single_hand
-                            prev_single_run = 1 if h_pick != prev_single_hand else (prev_single_run + 1)
                     else:
-                        max_same = 3 if lvl in (1, 2) else 2
-                        if prev_single_run < max_same and dt_prev_same >= 0.165 and _can_place(prev_single_hand, bq * spb):
+                        dt_prev_same = bq * spb - hand_busy_until[prev_single_hand]
+                        max_same = 3 if lvl in (1, 2, 4) else 2
+                        if prev_single_run < max_same and dt_prev_same >= max(0.18, min_same_s) and _can_place(prev_single_hand, bq * spb):
                             h_pick = prev_single_hand
                             prev_single_run += 1
                         else:
@@ -3416,43 +5435,127 @@ def _decode_difficulty_v12(
                             h_pick = other_h if _can_place(other_h, bq * spb) else prev_single_hand
                             prev_single_run = 1 if h_pick != prev_single_hand else (prev_single_run + 1)
                     prev_single_hand = h_pick
-                    if is_med_high_bpm and lvl == 4:
-                        h_step_cnt[h_pick] += 1
-                        ang_d = (1.66 * h_step_cnt[h_pick] + 0.35) * (arc_dir if h_pick == "right" else -arc_dir)
-                    rad_s = (4.46 if is_med_high_bpm else 4.30) if lvl == 4 else (4.15 if lvl == 3 else 3.95)
-                    hx = _single_hand_orbit_x(h_pick, b_x, rad_s, math.cos(ang_d))
-                    hy_p = _orbit_y(h_y, (2.05 if is_med_high_bpm else 2.90) if lvl == 4 else (2.78 if lvl == 3 else 2.52), math.sin(ang_d)) + 0.14 * (rm if h_pick == "right" else lm)
-                    _emit_dot(h_pick, bq, hx, hy_p, is_stream=(is_mid_bpm and lvl >= 3))
+                    h_step_cnt[h_pick] += 1
+                    step_idx_d = h_step_cnt[h_pick] + k_ph
+                    if float(sub_bas[ti]) >= 0.55 and float(sub_voc[ti]) < 0.30:
+                        step_idx_d = 3 if (step_idx_d % 2 == 0) else 4
+                    eff_dv_s = min(dv_g, 0.36) if is_burst_lead_g else (max(dv_g, 0.88) if (is_burst_land_g or is_strong_g) else dv_g)
+                    hx, hy_p = _diamond_slash_xy(
+                        h_pick,
+                        step_idx_d,
+                        b_x,
+                        h_y,
+                        arc_dir if h_pick == "right" else -arc_dir,
+                        amp_s=1.08 if lvl == 4 else (1.06 if lvl == 3 else (1.00 if lvl == 2 else 0.90)),
+                        beat_q=bq,
+                        dyn_val=eff_dv_s,
+                    )
+                    _emit_dot(h_pick, bq, hx, hy_p + 0.08 * (rm if h_pick == "right" else lm), is_stream=(dt_prev_g <= 0.135 or is_burst_lead_g), pose_lock=(eff_dv_s >= 0.44), vocal_dyn=eff_dv_s)
 
         # 初回セクションのブループリントを保存（2番・ラスサビで再現・発展させる！）
         if occ == 1 and gid not in motif_blueprints and blueprint_list:
             motif_blueprints[gid] = blueprint_list
 
-    # 高エネルギーアウトロ完走フィニッシュ（爆音ラストを大開放締め！）
-    if outro_intensity == "high":
-        for off_b in (3.0, 2.0, 1.0, 0.25):
-            fb = round((end_beat - off_b) * 4.0) / 4.0
-            if fb <= 16.0:
-                continue
-            fi = int(np.clip(round(fb * 4.0), 0, T - 1))
-            ang_f = off_b * 0.8
-            _emit_dot("right", fb, float(bx[fi]) * 0.5 + 3.0 + 0.5 * math.cos(ang_f), 1.3 + 0.4 * math.sin(ang_f))
-            _emit_dot("left", fb, float(bx[fi]) * 0.5 - 3.0 - 0.5 * math.cos(ang_f), 1.3 + 0.4 * math.sin(ang_f))
+    # =========================================================================
+    # 4b. v16 曲の終わり方タイプ別・専用フィニッシュ演出 (ending_profile 駆動！)
+    #     通常ループ終了後の「片手ポツン終了」を全難易度で根絶し、音楽のラストと完全一体化！
+    # =========================================================================
+    # 専用フィニッシュ直前 (finish_start_beat - 0.75) 以降に通常ループから飛び出した半端なノーツ・レールを整理
+    clean_cut = finish_start_beat - (1.25 if ending_type == "power_sustain" and lvl >= 3 else 0.75)
+    cleaned_notes: list[dict[str, Any]] = []
+    for n in notes:
+        nb_c = float(n["beat"])
+        if nb_c >= clean_cut - 1e-4:
+            continue
+        if "rail" in n and n["rail"]:
+            # フィニッシュ開始手前までレールを安全トリム
+            trimmed_r = [seg for seg in n["rail"] if float(seg[2]) <= clean_cut - 0.15]
+            if trimmed_r:
+                n["rail"] = trimmed_r
+            else:
+                n.pop("rail", None)
+        cleaned_notes.append(n)
+    notes = cleaned_notes
+    for h_k in ("right", "left", "single", "both"):
+        hand_busy_until[h_k] = max(
+            (float(n["rail"][-1][2]) * spb if "rail" in n and n["rail"] else float(n["beat"]) * spb)
+            for n in notes
+            if n["type"] == h_k
+        ) if any(n["type"] == h_k for n in notes) else -10.0
+
+    # フィニッシュ区間を跨ぐ壁があれば除去して開放フィニッシュを完全保護
+    walls = [w for w in walls if float(w["beat"]) <= finish_start_beat - 2.5]
+
+    if ending_type == "power_sustain":
+        # 【爆音キメ＋残響伸ばし型 (STONE OCEAN 型)】
+        # Expert/Master: 直前1.0拍に中央低構えの両手溜め打点 → 最終キメ拍から残響いっぱいの両手大開放ロングレール！
+        if lvl >= 3 and (finish_start_beat - 1.0) > 16.0:
+            b_pre = round((finish_start_beat - 1.0) * 4.0) / 4.0
+            _emit_dot("right", b_pre, 1.55, -1.25, pose_lock=True, vocal_dyn=0.85, ending_lock=True, ignore_end_beat=True)
+            _emit_dot("left", b_pre, -1.55, -1.25, pose_lock=True, vocal_dyn=0.85, ending_lock=True, ignore_end_beat=True)
+        n_fin = max(4, int(round((finish_end_beat - finish_start_beat) * 2.0)))
+        ctrl_fr: list[tuple[float, float, float]] = []
+        ctrl_fl: list[tuple[float, float, float]] = []
+        for si in range(n_fin + 1):
+            frac = si / float(n_fin)
+            bq = finish_start_beat + (finish_end_beat - finish_start_beat) * frac
+            # 低内構え (±1.75, -0.35) → 大きく両翼を広げて頭上ワイド (±3.95, +2.45) へ華麗に解放フィニッシュ！
+            ease = 1.0 - (1.0 - frac) ** 1.65
+            xf = 1.75 + 2.20 * ease
+            yf = -0.35 + 2.80 * ease
+            ctrl_fr.append((round(bq, 3), round(xf, 3), round(yf, 3)))
+            ctrl_fl.append((round(bq, 3), round(-xf, 3), round(yf, 3)))
+        p_fin_step = 2.0 if lvl <= 2 else 1.5
+        _emit_rail_with_tempo_plots("right", ctrl_fr, plot_step_beats=p_fin_step, is_hot=True, ending_lock=True, ignore_end_beat=True)
+        _emit_rail_with_tempo_plots("left", ctrl_fl, plot_step_beats=p_fin_step, is_hot=True, ending_lock=True, ignore_end_beat=True)
+    elif ending_type == "hard_stop":
+        # 【爆音キメ・ビタ止め型】直前に両手構え → 最終キメ拍ジャストに頭上ワイド決めポーズでズドンッとビタ止め！
+        if lvl >= 3 and (finish_start_beat - 1.0) > 16.0:
+            b_pre = round((finish_start_beat - 1.0) * 4.0) / 4.0
+            _emit_dot("right", b_pre, 1.55, -1.25, pose_lock=True, vocal_dyn=0.85, ending_lock=True, ignore_end_beat=True)
+            _emit_dot("left", b_pre, -1.55, -1.25, pose_lock=True, vocal_dyn=0.85, ending_lock=True, ignore_end_beat=True)
+        _emit_dot("right", finish_start_beat, 3.85, 2.45, pose_lock=True, vocal_dyn=1.0, ending_lock=True, ignore_end_beat=True)
+        _emit_dot("left", finish_start_beat, -3.85, 2.45, pose_lock=True, vocal_dyn=1.0, ending_lock=True, ignore_end_beat=True)
+    else:
+        # 【静かな余韻・フェードアウト型 (SAKURA 型)】
+        # 終盤の余韻に合わせて、両手シンメトリーの静謐な「包み込み収束ロングリボン」で美しく消えていく！
+        n_fin = max(4, int(round((finish_end_beat - finish_start_beat) * 2.0)))
+        ctrl_fr = []
+        ctrl_fl = []
+        for si in range(n_fin + 1):
+            frac = si / float(n_fin)
+            bq = finish_start_beat + (finish_end_beat - finish_start_beat) * frac
+            # 穏やかな外開き (±2.95, -0.55) → ふわっと持ち上げて優しく中央へ収束 (±1.35, +0.95)
+            ease = math.sin(frac * math.pi * 0.5)
+            xf = 2.95 - 1.60 * ease
+            yf = -0.55 + 1.50 * ease
+            ctrl_fr.append((round(bq, 3), round(xf, 3), round(yf, 3)))
+            ctrl_fl.append((round(bq, 3), round(-xf, 3), round(yf, 3)))
+        _emit_rail_with_tempo_plots("right", ctrl_fr, plot_step_beats=2.0, is_hot=False, ending_lock=True, ignore_end_beat=True)
+        _emit_rail_with_tempo_plots("left", ctrl_fl, plot_step_beats=2.0, is_hot=False, ending_lock=True, ignore_end_beat=True)
 
     # =========================================================================
-    # 5. 軽量外弧フロー平滑化 ＋ 実機プレイアビリティ自動修正ループ
+    # 5. v16 点線レール防止ハードガード ＋ 軽量外弧フロー平滑化 ＋ 実機プレイアビリティ自動修正ループ
     # =========================================================================
+    notes = _enforce_no_dotted_rails(
+        notes,
+        spb=spb,
+        lvl=lvl,
+        sub_salience=sub_salience,
+        sub_unison=sub_unison,
+        sub_voc=sub_voc,
+    )
     min_step_arc = {
-        1: 1.75 + (0.45 if is_med_high_bpm else 0.0),
-        2: 2.15,
-        3: 1.95 if is_med_high_bpm else 2.45,
-        4: 4.75 if is_med_high_bpm else 4.10,
+        1: 2.25 + (0.45 if is_med_high_bpm else 0.0),
+        2: 2.55,
+        3: 2.50 if is_med_high_bpm else 3.15,
+        4: 4.45 if is_med_high_bpm else 5.65,
     }[lvl] + (({1: 0.45, 2: 0.15, 3: 0.45, 4: 0.45}[lvl]) if is_mid_bpm else 0.0)
     max_step_arc = {
         1: 4.15,
-        2: 4.55,
-        3: 4.15 if is_med_high_bpm else 4.75,
-        4: 7.05 if is_med_high_bpm else 6.55,
+        2: 5.85,
+        3: 4.85 if is_med_high_bpm else 4.70,
+        4: 7.05 if is_med_high_bpm else 8.35,
     }[lvl] + (0.30 if is_mid_bpm else 0.0)
     notes = _smooth_v12_flow_arcs(
         notes,
@@ -3464,6 +5567,39 @@ def _decode_difficulty_v12(
         bx=bx,
         hy=hy,
     )
+    # v17 軽量高速上下振動ダンパ（Expert/Master 適用）：0.45s 以内の |dy|>=2.0 縦往復だけ
+    # タイミング・X 座標・レール・フィニッシュを一切変えずに通常ドットの Y 座標だけを柔らかく緩和する！
+    for _pass_y in range(2 if lvl >= 3 else 0):
+        for h_y_chk in ("right", "left"):
+            seq_y = sorted(
+                [n for n in notes if n.get("type") == h_y_chk and not n.get("_is_rail_plot")],
+                key=lambda x: float(x["beat"]),
+            )
+            pts_y: list[tuple[float, float, float, dict[str, Any], bool]] = []
+            for n_y in seq_y:
+                pts_y.append((float(n_y["beat"]) * spb, float(n_y["x"]), float(n_y["y"]), n_y, False))
+                if n_y.get("rail"):
+                    le_y = n_y["rail"][-1]
+                    pts_y.append((float(le_y[2]) * spb, float(le_y[0]), float(le_y[1]), n_y, True))
+            for i_y in range(1, len(pts_y) - 1):
+                t0_y, _, y0_y, n0_y, _ = pts_y[i_y - 1]
+                t1_y, x1_y, y1_y, n1_y, is_end1 = pts_y[i_y]
+                t2_y, x2_y, y2_y, n2_y, is_end2 = pts_y[i_y + 1]
+                dt1_y, dt2_y = t1_y - t0_y, t2_y - t1_y
+                if dt1_y <= 0.01 or dt2_y <= 0.01 or dt1_y > 0.45 or dt2_y > 0.45:
+                    continue
+                vy1_y, vy2_y = y1_y - y0_y, y2_y - y1_y
+                if abs(vy1_y) >= 1.95 and abs(vy2_y) >= 1.95 and (vy1_y * vy2_y < 0):
+                    if (not is_end1) and (not n1_y.get("rail")) and (not n1_y.get("_ending_lock")) and (not n1_y.get("_cross")):
+                        ny_soft = float(np.clip(y0_y + math.copysign(min(abs(vy1_y), 1.82), vy1_y), -2.35, 2.85))
+                        _, wy_s = wall_safe_xy(h_y_chk, float(n1_y["beat"]), x1_y, ny_soft, walls, spb)
+                        n1_y["y"] = round(wy_s, 3)
+                        pts_y[i_y] = (t1_y, x1_y, wy_s, n1_y, False)
+                    elif (not is_end2) and (not n2_y.get("rail")) and (not n2_y.get("_ending_lock")) and (not n2_y.get("_cross")):
+                        ny_soft2 = float(np.clip(y1_y + math.copysign(min(abs(vy2_y), 1.82), vy2_y), -2.35, 2.85))
+                        _, wy_s2 = wall_safe_xy(h_y_chk, float(n2_y["beat"]), x2_y, ny_soft2, walls, spb)
+                        n2_y["y"] = round(wy_s2, 3)
+                        pts_y[i_y + 1] = (t2_y, x2_y, wy_s2, n2_y, False)
     repaired, repair_info = repair_difficulty_playability(
         {"notes": notes, "walls": walls},
         bpm=bpm,
@@ -3485,7 +5621,7 @@ def _decode_difficulty_v12(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="6ステム主役度 × 13種編曲 × InfernoSaber × AIST++ 深層ダンス譜面生成 (v14)")
+    ap = argparse.ArgumentParser(description="v17 ボーカル音節楽譜駆動 × 強弱ダイナミクス連動 × 専用フィニッシュ × 6ステム主役度 × AIST++ 深層ダンス譜面生成 (v17)")
     ap.add_argument("analysis_json", type=Path, help="analyze_audio.py の出力 JSON")
     ap.add_argument("--name", required=True, help="曲名")
     ap.add_argument("--artist", required=True, help="アーティスト名")
@@ -3517,7 +5653,7 @@ def main() -> None:
 
     mood_style = str((analysis.get("mood_profile") or {}).get("style", "groove_pop"))
     stem_mode = str((analysis.get("stem_analysis") or {}).get("mode", "hpss_fallback"))
-    print(f"[v14-dance] Generating saliency-driven pro-dancer groove (mood={mood_style}, stems={stem_mode}, seed={seed})...")
+    print(f"[v17-dance] Generating vocal-syllable-driven groove (mood={mood_style}, stems={stem_mode}, vocal={analysis.get('vocal_summary', {}).get('mode', 'legacy')}, ending={analysis.get('ending_profile', {}).get('type', 'auto')}, seed={seed})...")
     dance = generate_pro_dance_trajectory(
         audio_path=args.audio,
         bpm=bpm,
@@ -3528,7 +5664,7 @@ def main() -> None:
         seed=seed,
         cfg_scale=args.cfg_scale,
     )
-    print(f"[v14-dance] Top inferred pro-dance genres for '{args.name}': {dance['top_genres']}")
+    print(f"[v16-dance] Top inferred pro-dance genres for '{args.name}': {dance['top_genres']}")
 
     difficulties: dict[str, Any] = {}
     repair_summary: dict[str, Any] = {}
@@ -3554,16 +5690,18 @@ def main() -> None:
     chart_obj = {
         "name": args.name,
         "artist": args.artist,
-        "mapper": "AI-Choreographer v14 (6-Stem Saliency x Arrangement-Driven x InfernoSaber x AIST++)",
+        "mapper": "AI-Choreographer v18+v20 (Pro-Dance Choreography x Musical-Grid Sync)",
         "bpm": bpm,
         "offset_ms": offset_ms,
         "audio_path": str(args.audio.as_posix()),
         "cover_path": str(args.cover.as_posix()) if args.cover else "",
         "generation_meta": {
-            "engine": "v14_saliency_driven_dance",
+            "engine": "v17_vocal_syllable_driven",
             "seed": seed,
             "cfg_scale": args.cfg_scale,
             "inferred_dance_genres": dance["top_genres"],
+            "vocal_summary": analysis.get("vocal_summary", {}),
+            "ending_profile": analysis.get("ending_profile", {}),
             "stem_analysis": analysis.get("stem_analysis", {}),
             "arrangement_summary": analysis.get("arrangement_summary", {}),
             "auto_repair": repair_summary,

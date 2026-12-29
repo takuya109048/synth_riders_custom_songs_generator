@@ -189,6 +189,105 @@ def _estimate_grid_bpm_and_offset(
     }
 
 
+def _refine_offset_to_physical_attack(
+    y_src: np.ndarray,
+    sr: int,
+    bpm: float,
+    offset_sec: float,
+    *,
+    source_name: str = "drums",
+) -> dict[str, Any]:
+    """高時間分解能（hop=128 検出 + hop=64 ≈ 2.9ms RMS 25% 立ち上がり）で物理アタック位相を計測し、
+    onset_detect(backtrack=False) 由来の +25〜+40ms 系統遅延をミリ秒精度でゼロ校正する (v18)。
+    """
+    spb = 60.0 / max(40.0, float(bpm))
+    half = spb / 2.0
+    if y_src.size < 4096 or float(np.max(np.abs(y_src))) < 1e-4:
+        return {
+            "offset_sec": offset_sec,
+            "refinement_ms": 0.0,
+            "iqr_ms": 0.0,
+            "sample_count": 0,
+            "source": f"{source_name}_skipped_silent",
+        }
+
+    hop_det = 128  # ~5.8ms @ 22050Hz
+    hop_rms = 64   # ~2.9ms @ 22050Hz
+    y_f = y_src.astype(np.float32)
+    oenv = librosa.onset.onset_strength(y=y_f, sr=sr, hop_length=hop_det)
+    pks = librosa.onset.onset_detect(onset_envelope=oenv, sr=sr, hop_length=hop_det, backtrack=False)
+    if len(pks) < 12:
+        return {
+            "offset_sec": offset_sec,
+            "refinement_ms": 0.0,
+            "iqr_ms": 0.0,
+            "sample_count": int(len(pks)),
+            "source": f"{source_name}_skipped_few",
+        }
+
+    rms_hi = librosa.feature.rms(y=y_f, frame_length=256, hop_length=hop_rms)[0]
+    rms_ref = max(float(np.percentile(rms_hi, 95)), 1e-5)
+    vals = oenv[pks]
+    thr_o = float(np.percentile(vals, 45))
+    t_attacks: list[float] = []
+    for pk in pks:
+        if float(oenv[pk]) < thr_o:
+            continue
+        c64 = int(pk) * 2
+        lo = max(0, c64 - 16)  # -46ms
+        hi = min(len(rms_hi), c64 + 6)
+        seg = rms_hi[lo:hi]
+        if len(seg) < 4:
+            continue
+        pk_r = int(np.argmax(seg))
+        v_pk = float(seg[pk_r])
+        if v_pk < rms_ref * 0.10:
+            continue
+        v_min = float(np.min(seg[: pk_r + 1]))
+        # v20: 人間の知覚アタック中心（RMS 50% 到達点＝立ち上がり始めとピークの中央）へ校正！
+        lvl50 = v_min + 0.50 * (v_pk - v_min)
+        ar = pk_r
+        while ar > 0 and float(seg[ar - 1]) >= lvl50:
+            ar -= 1
+        t_attacks.append((lo + ar) * hop_rms / float(sr))
+
+    if len(t_attacks) < 16:
+        return {
+            "offset_sec": offset_sec,
+            "refinement_ms": 0.0,
+            "iqr_ms": 0.0,
+            "sample_count": len(t_attacks),
+            "source": f"{source_name}_skipped_weak",
+        }
+
+    att_arr = np.asarray(t_attacks, dtype=np.float64)
+    # 符号付き位相残差: 負 = 実音が現行グリッドより早い（＝offset_sec を前倒しすべき）
+    phase = ((att_arr - offset_sec + half / 2.0) % half) - half / 2.0
+    iqr_s = float(np.percentile(phase, 75) - np.percentile(phase, 25))
+    if iqr_s > spb * 0.28:
+        return {
+            "offset_sec": offset_sec,
+            "refinement_ms": 0.0,
+            "iqr_ms": round(iqr_s * 1000.0, 1),
+            "sample_count": len(t_attacks),
+            "source": f"{source_name}_skipped_noisy",
+        }
+
+    med_phase_s = float(np.median(phase))
+    # 表裏反転を防ぐ安全クランプ (-60ms 〜 +30ms)
+    delta_s = float(np.clip(med_phase_s, -0.060, 0.030))
+    new_offset_sec = offset_sec + delta_s
+    while new_offset_sec < 0.0:
+        new_offset_sec += half
+    return {
+        "offset_sec": new_offset_sec,
+        "refinement_ms": round(delta_s * 1000.0, 1),
+        "iqr_ms": round(iqr_s * 1000.0, 1),
+        "sample_count": len(t_attacks),
+        "source": source_name,
+    }
+
+
 def analyze_audio(
     audio_path: Path,
     output_path: Path | None = None,
@@ -273,6 +372,49 @@ def analyze_audio(
     offset_sec = offset_ms / 1000.0
     spb = 60.0 / bpm
 
+    # 1b. v18: 6ステム分離を先に実行し、分離ドラム（または y_perc）の高分解能物理アタック立ち上がりへ
+    #          offset_ms をミリ秒精度で事前校正（全タイムライン・ボーカル・楽器スロットを 0.0ms 基準で統一！）
+    script_dir = Path(__file__).resolve().parent
+    if str(script_dir) not in sys.path:
+        sys.path.insert(0, str(script_dir))
+    import stem_saliency as stem_mod
+
+    stem_sep_info: dict[str, Any] = {"available": False, "model": stem_model, "cached": False, "device": "none", "error": None}
+    if use_stems and stem_model and stem_model.lower() != "none":
+        stem_sep_info = stem_mod.separate_audio_stems(
+            audio_path,
+            model_name=stem_model,
+            device=stem_device,
+            target_sr=int(sample_rate),
+            use_cache=use_stem_cache,
+        )
+
+    if stem_sep_info.get("available"):
+        st_dict = stem_sep_info["stems"]
+        y_drm_ref = st_dict.get("drums", np.zeros(0, dtype=np.float32))
+        if y_drm_ref.size >= 4096 and float(np.percentile(np.abs(y_drm_ref), 99)) >= 0.02:
+            y_att_src, att_src_name = y_drm_ref, "demucs_drums"
+        else:
+            y_att_src, att_src_name = y_perc, "hpss_perc"
+    else:
+        y_att_src, att_src_name = y_perc, "hpss_perc"
+
+    offset_refine_info = _refine_offset_to_physical_attack(
+        y_att_src, int(sample_rate), bpm, offset_sec, source_name=att_src_name
+    )
+    offset_sec = float(offset_refine_info["offset_sec"])
+    offset_ms = int(round(offset_sec * 1000.0))
+
+    # 高分解能 (hop=128) ミックス立ち上がりオンセット（校正後 offset_sec との整合用）
+    hop_hi = 128
+    oenv_hi = librosa.onset.onset_strength(y=y, sr=sample_rate, hop_length=hop_hi)
+    of_hi = librosa.onset.onset_detect(onset_envelope=oenv_hi, sr=sample_rate, hop_length=hop_hi, backtrack=False)
+    of_hi_bt = librosa.onset.onset_backtrack(of_hi, oenv_hi) if len(of_hi) else of_hi
+    # backtrack 起点とピークの中間寄りが物理アタック立ち上がり 25-30% に一致
+    of_hi_att = np.round(0.45 * of_hi_bt + 0.55 * of_hi).astype(int) if len(of_hi) else of_hi
+    onset_times_hi = librosa.frames_to_time(of_hi_att, sr=sample_rate, hop_length=hop_hi)
+    onset_strengths_hi = _normalize(oenv_hi[of_hi] if len(of_hi) else np.array([]))
+
     # 正規化エネルギー系列
     rms_n = _normalize(rms)
     harm_n = _normalize(rms_harm)
@@ -342,19 +484,19 @@ def analyze_audio(
     (melody_flux,) = _band_local_flux(y_harm, 120.0, 4800.0, [(120.0, 4800.0)])
 
     # 3. 拍単位の音楽表現タイムライン (beat_features)
-    # オンセットを 1/4拍 (16分) グリッドにマッピング（従来全体オンセット＋局所フラックス統合）
+    # オンセットを 1/4拍 (16分) グリッドに高分解能物理アタック基準で厳密マッピング（滲み防止 ±0.11拍）
     subbeat_onset_map: dict[float, float] = {}
-    for ot, os_ in zip(onset_times, onset_strengths):
+    for ot, os_ in zip(onset_times_hi, onset_strengths_hi):
         b_raw = (float(ot) - offset_sec) / spb
         if b_raw < -0.15:
             continue
         b_snap = round(b_raw * 4.0) / 4.0
-        if abs(b_raw - b_snap) <= 0.14:
+        if abs(b_raw - b_snap) <= 0.11:
             subbeat_onset_map[b_snap] = max(subbeat_onset_map.get(b_snap, 0.0), float(os_))
 
     # 曲全体のリズム解像度プロファイル（実音源に32分裏拍が存在するか自動判定）
     sub8_counts = {round(i / 8.0, 3): 0 for i in range(8)}
-    for ot, os_ in zip(onset_times, onset_strengths):
+    for ot, os_ in zip(onset_times_hi, onset_strengths_hi):
         if float(os_) < 0.22 or float(ot) < offset_sec - 0.1:
             continue
         b_raw = (float(ot) - offset_sec) / spb
@@ -393,22 +535,9 @@ def analyze_audio(
 
     total_beats = max(0, int((last_sound_sec - offset_sec) / spb) + 1)
 
-    # 2b. v14: 6ステム音源分離（htdemucs_6s + 上モノ統合）× パート別発音・持続・音程・主役度(Saliency)解析
-    script_dir = Path(__file__).resolve().parent
-    if str(script_dir) not in sys.path:
-        sys.path.insert(0, str(script_dir))
-    import stem_saliency as stem_mod
-
+    # 2b. v14〜v18: 6ステム音源分離済み波形からパート別高分解能発音・持続・音程・主役度(Saliency)解析
     stem_sal_res: dict[str, Any] | None = None
-    stem_sep_info: dict[str, Any] = {"available": False, "model": stem_model, "cached": False, "device": "none", "error": None}
     if use_stems and stem_model and stem_model.lower() != "none":
-        stem_sep_info = stem_mod.separate_audio_stems(
-            audio_path,
-            model_name=stem_model,
-            device=stem_device,
-            target_sr=int(sample_rate),
-            use_cache=use_stem_cache,
-        )
         if stem_sep_info.get("available"):
             stem_sal_res = stem_mod.analyze_stems_saliency(
                 stem_sep_info["stems"],
@@ -477,7 +606,7 @@ def analyze_audio(
         if s_frames is not None:
             v_std = float(np.std(s_frames["voc_vad"][m]))
             voc_sus_frame = float(np.clip(voc_vad_val * (1.0 - min(1.0, v_std * 2.2)), 0.0, 1.0))
-            sustain = float(np.clip(max(sustain, 0.92 * voc_sus_frame, 0.65 * max(g_val, l_val)), 0.0, 1.0))
+            sustain = float(np.clip(max(sustain, 0.64 * voc_sus_frame, 0.48 * max(g_val, l_val)), 0.0, 1.0))
 
         # この拍の 16分 4スロット (0.0, 0.25, 0.5, 0.75) の実ドラム(kick/snare/hat)＋パート別発音＆主役度
         sub_events: list[dict[str, Any]] = []
@@ -495,6 +624,10 @@ def analyze_audio(
             mh_s = _sample_window_mean(melody_height, ts)
 
             voc_a = 0.0
+            voc_loud_v = 0.0
+            voc_int_v = 0.0
+            voc_snd_v = False
+            voc_str_v = False
             drm_a = max(kf, sf)
             bas_a = 0.0
             gtr_a = 0.0
@@ -505,11 +638,17 @@ def analyze_audio(
             is_uni = False
 
             si = b * 4 + s_k
+            has_real_atk = False
             if s_slots is not None and si < len(s_slots["salience"]):
-                kf = float(np.clip(0.85 * float(s_slots["kick"][si]) + 0.15 * kf, 0.0, 1.0))
-                sf = float(np.clip(0.85 * float(s_slots["snare"][si]) + 0.15 * sf, 0.0, 1.0))
-                hf = float(np.clip(0.85 * float(s_slots["hat"][si]) + 0.15 * hf, 0.0, 1.0))
+                # v18: 滲みゼロ高分解能離散アタック（HPSS の広い滲み窓を混ぜない！）
+                kf = float(s_slots["kick"][si])
+                sf = float(s_slots["snare"][si])
+                hf = float(s_slots["hat"][si])
                 voc_a = float(s_slots["atk"]["vocals"][si])
+                voc_loud_v = float(s_slots["voc_loud"][si]) if "voc_loud" in s_slots else float(s_slots["lvl"]["vocals"][si])
+                voc_int_v = float(s_slots["voc_intensity"][si]) if "voc_intensity" in s_slots else voc_a
+                voc_snd_v = bool(s_slots["voc_sounding"][si]) if "voc_sounding" in s_slots else (float(s_slots["voc_vad"][si]) >= 0.18)
+                voc_str_v = bool(s_slots["voc_strong"][si]) if "voc_strong" in s_slots else (voc_a >= 0.72)
                 drm_a = float(s_slots["atk"]["drums"][si])
                 bas_a = float(s_slots["atk"]["bass"][si])
                 gtr_a = float(s_slots["atk"]["guitar"][si])
@@ -518,15 +657,18 @@ def analyze_audio(
                 sal_v = float(s_slots["salience"][si])
                 sus_b = float(s_slots["sustain_beats"][si])
                 is_uni = bool(s_slots["is_unison"][si])
-                # 純粋ステムのメロディ発音＝ボーカル優先＋ギター/リード統合
-                mf_v = float(np.clip(max(voc_a, 0.88 * gtr_a, 0.85 * lead_a, 0.30 * mf_v), 0.0, 1.0))
-                if float(s_slots["voc_vad"][si]) >= 0.16 or dom_st in ("vocals", "guitar", "lead", "bass", "unison"):
+                has_real_atk = bool(s_slots["has_real_attack"][si]) if "has_real_attack" in s_slots else (max(voc_a, drm_a, bas_a, gtr_a, lead_a) >= 0.22)
+                # 純粋ステムのメロディ発音＝ボーカル優先＋ギター/リード統合（滲みゼロ）
+                mf_v = float(np.clip(max(voc_a, 0.90 * gtr_a, 0.88 * lead_a), 0.0, 1.0))
+                if voc_snd_v or dom_st in ("vocals", "guitar", "lead", "bass", "unison"):
                     mh_s = float(s_slots["pitch"][si])
 
             key = round((b + sub) * 4.0) / 4.0
             global_on = subbeat_onset_map.get(key, 0.0)
             # 総合発音強度：全体オンセット・純粋ドラム・純粋ボーカル/ギター/ベース・主役顕著性を統合
             combined_str = max(global_on, kf * 0.92, sf * 0.92, mf_v * 0.88, bas_a * 0.82, sal_v * 0.90)
+            if s_slots is None:
+                has_real_atk = bool(combined_str >= 0.28)
             # 静音時の微小ノイズはエネルギーで減衰
             if e_val < 0.14:
                 combined_str *= e_val / 0.14
@@ -543,11 +685,16 @@ def analyze_audio(
                 "melody": round(mf_v, 3),
                 "pitch": round(mh_s, 3),
                 "str": round(combined_str, 3),
+                "has_real_attack": has_real_atk,
             }
             if s_slots is not None:
                 se_obj.update(
                     {
                         "vocal": round(voc_a, 3),
+                        "vocal_loudness": round(voc_loud_v, 3),
+                        "vocal_intensity": round(voc_int_v, 3),
+                        "vocal_sounding": voc_snd_v,
+                        "vocal_is_strong": voc_str_v,
                         "drums": round(drm_a, 3),
                         "bass": round(bas_a, 3),
                         "guitar": round(gtr_a, 3),
@@ -793,7 +940,7 @@ def analyze_audio(
             role = "outro"
         elif (rs["chorus_score"] >= p72_c and e >= p70_e * 0.94) or e >= p70_e:
             role = "chorus"
-        elif rs["drum_active"] < 0.36 and e < p70_e * 0.90:
+        elif rs["drum_active"] < 0.36 and e < p70_e * 0.90 and not (s_slots is not None and e >= 0.48 and rs["vocal"] >= 0.48):
             role = "drop_chorus" if (sim_to_chorus >= 0.86 and idx >= n_s // 2) else "break"
         elif idx + 1 < n_s and ((raw_secs[idx + 1]["chorus_score"] >= p72_c or raw_secs[idx + 1]["energy"] >= p70_e)):
             role = "pre_chorus"
@@ -806,7 +953,16 @@ def analyze_audio(
         intensity = "high" if rel_e >= 0.68 else ("low" if rel_e <= 0.32 else "mid")
         rs["role"] = role
         rs["intensity"] = intensity
-        rs["outro_intensity"] = ("high" if e >= max(0.52, p30_e * 1.15) else "low") if role == "outro" else None
+        if role == "outro":
+            chunk_es = [float(bf_by_beat[b]["energy"]) for b in range(rs["beat_start"], rs["beat_end"]) if b in bf_by_beat]
+            p70_outro = float(np.percentile(chunk_es, 70)) if chunk_es else e
+            rs["outro_intensity"] = (
+                "high"
+                if (e >= max(0.52, p30_e * 1.15) or (p70_outro >= 0.62 and rs["drum_active"] >= 0.45))
+                else "low"
+            )
+        else:
+            rs["outro_intensity"] = None
         rs["is_final_chorus"] = False
         sections.append(rs)
 
@@ -1101,18 +1257,24 @@ def analyze_audio(
             tgt_sec["motif_variation"] = "key_change_evolve"
             tgt_sec["key_change_semitones"] = int(ev_kc.get("meta", {}).get("semitones", 1))
 
-    # 7. v14: ステム別主役度サマリー・フレーズ主役・主役発音イベント列を確定（未分離時は HPSS フォールバックで同一スキーマ生成）
+    # 7. v14〜v17: ステム別主役度サマリー・フレーズ主役・ボーカル音節楽譜・主役発音イベント列を確定
     if stem_sal_res is not None:
         stem_analysis = stem_sal_res["stem_analysis"]
         phrase_focus = stem_sal_res["phrase_focus"]
         salient_events = stem_sal_res["salient_events"]
         vocal_sustain_spans = stem_sal_res["vocal_sustain_spans"]
+        vocal_notes = stem_sal_res.get("vocal_notes", [])
+        vocal_phrases = stem_sal_res.get("vocal_phrases", [])
+        vocal_summary = stem_sal_res.get("vocal_summary", {})
     else:
         fb_sal = stem_mod.build_saliency_from_beat_features(beat_features, sections)
         stem_analysis = fb_sal["stem_analysis"]
         phrase_focus = fb_sal["phrase_focus"]
         salient_events = fb_sal["salient_events"]
         vocal_sustain_spans = fb_sal["vocal_sustain_spans"]
+        vocal_notes = fb_sal.get("vocal_notes", [])
+        vocal_phrases = fb_sal.get("vocal_phrases", [])
+        vocal_summary = fb_sal.get("vocal_summary", {})
 
     # 各セクションに代表主役パート・ボーカル比率を付与
     for rs in sections:
@@ -1130,19 +1292,33 @@ def analyze_audio(
             rs["primary_stem"] = "vocals" if float(rs.get("vocal", 0.0)) >= 0.35 else "drums"
             rs["vocal_ratio"] = round(float(rs.get("vocal", 0.0)), 3)
 
+    # 8. v16: 曲の終わり方プロファイル（ending_profile）を精密抽出（爆音キメ残響／ビタ止め／静寂フェード自動判定）
+    ending_profile = analyze_ending_profile(
+        beat_features=beat_features,
+        sections=sections,
+        bpm=bpm,
+        offset_sec=offset_sec,
+        last_sound_sec=last_sound_sec,
+    )
+
     result: dict[str, Any] = {
         "source_file": str(audio_path.name),
         "duration_sec": round(duration, 3),
         "bpm": round(bpm, 3),
         "librosa_bpm": round(librosa_bpm, 3),
         "offset_ms": offset_ms,
+        "offset_refinement_ms": offset_refine_info["refinement_ms"],
+        "attack_phase_iqr_ms": offset_refine_info["iqr_ms"],
+        "offset_refinement_source": offset_refine_info["source"],
         "first_sound_sec": round(first_sound_sec, 3),
         "last_sound_sec": round(last_sound_sec, 3),
         "grid_hit_pct": grid_est["grid_hit_pct"],
         "bpm_method": grid_est["method"],
         "rhythm_profile": rhythm_profile,
         "mood_profile": mood_profile,
+        "ending_profile": ending_profile,
         "stem_analysis": stem_analysis,
+        "vocal_summary": vocal_summary,
         "arrangement_summary": arrangement_summary,
         "arrangement_events": arrangement_events,
         "beat_count": int(len(beat_times)),
@@ -1154,6 +1330,8 @@ def analyze_audio(
         ],
         "sections": sections,
         "phrase_focus": phrase_focus,
+        "vocal_notes": vocal_notes,
+        "vocal_phrases": vocal_phrases,
         "vocal_sustain_spans": vocal_sustain_spans,
         "salient_events": salient_events,
         "beat_features": beat_features,
@@ -1165,6 +1343,113 @@ def analyze_audio(
         output_path = ANALYSIS_DIR / f"{audio_path.stem}.analysis.json"
     output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result
+
+
+def analyze_ending_profile(
+    beat_features: list[dict[str, Any]],
+    sections: list[dict[str, Any]],
+    bpm: float,
+    offset_sec: float,
+    last_sound_sec: float,
+) -> dict[str, Any]:
+    """曲の終わり方（爆音キメ残響 / ビタ止め / 静寂フェードアウト）と最終キメ拍・余韻終端を精密抽出する (v16)。"""
+    spb = 60.0 / max(40.0, float(bpm))
+    if not beat_features:
+        return {
+            "type": "hard_stop",
+            "fade_start_beat": 0.0,
+            "final_hit_beat": 0.0,
+            "finish_start_beat": 0.0,
+            "finish_end_beat": 0.0,
+            "last_active_beat": 0.0,
+            "tail_peak_energy": 0.0,
+            "sustain_tail_beats": 0.0,
+        }
+
+    last_bf_beat = float(beat_features[-1]["beat"])
+    last_sound_beat = (float(last_sound_sec) - float(offset_sec)) / spb if last_sound_sec > offset_sec else last_bf_beat
+    # build_synth.py が last_sound_sec + 2.0s で末尾余白を付与するため、last_sound_beat - 0.55s で OGG 末尾から >=2.5s 安全確保
+    safe_max_beat = min(last_sound_beat - max(1.0, 0.55 / spb), last_bf_beat - 0.5)
+    safe_max_beat = max(16.0, round(safe_max_beat * 2.0) / 2.0)
+
+    # 1. 実際に音楽が鳴っている最終拍 (last_active_beat)
+    last_active_beat = min(last_bf_beat, last_sound_beat)
+    for bf in reversed(beat_features):
+        b = float(bf["beat"])
+        if b > last_sound_beat + 0.5:
+            continue
+        if float(bf.get("energy", 0.0)) >= 0.16 and not bool(bf.get("is_musical_rest", False)):
+            last_active_beat = b
+            break
+
+    # 2. 終盤 36 拍の中から最後のバンド・ドラム・ボーカル強打拍 (final_band_beat) を特定
+    scan_lo = max(0.0, last_active_beat - 36.0)
+    final_band_beat = max(0.0, last_active_beat - 4.0)
+    for bf in beat_features:
+        b = float(bf["beat"])
+        if b < scan_lo or b > last_active_beat:
+            continue
+        ses = bf.get("sub_events") or []
+        drm_m = max((float(s.get("drums", 0.0)) for s in ses), default=float(bf.get("drum_active", 0.0)))
+        voc_m = max((float(s.get("vocal", 0.0)) for s in ses), default=float(bf.get("vocal", 0.0)))
+        e_v = float(bf.get("energy", 0.0))
+        dr_a = float(bf.get("drum_active", 0.0))
+        if drm_m >= 0.50 or voc_m >= 0.62 or (e_v >= 0.58 and dr_a >= 0.45):
+            final_band_beat = b
+
+    # 3. final_band_beat 付近のピークエネルギーと、その後の余韻長 (sustain_tail_beats)
+    near_es = [
+        float(bf.get("energy", 0.0))
+        for bf in beat_features
+        if final_band_beat - 6.0 <= float(bf["beat"]) <= final_band_beat + 2.0
+    ]
+    tail_peak_e = max(near_es) if near_es else 0.0
+    sustain_tail_beats = max(0.0, last_active_beat - final_band_beat)
+
+    is_power_end = (tail_peak_e >= 0.56) and (sustain_tail_beats <= 10.5)
+    fade_start_beat = float(final_band_beat)
+
+    if is_power_end:
+        if sustain_tail_beats >= 2.0:
+            ending_type = "power_sustain"
+            f_start = round(min(safe_max_beat - 2.0, final_band_beat) * 2.0) / 2.0
+            f_end = round(min(safe_max_beat, last_active_beat - 1.0, f_start + 4.0) * 2.0) / 2.0
+            if f_end < f_start + 2.0:
+                f_end = min(safe_max_beat, f_start + 2.0)
+        else:
+            ending_type = "hard_stop"
+            f_start = round(min(safe_max_beat, final_band_beat) * 2.0) / 2.0
+            f_end = f_start
+    else:
+        ending_type = "fade_out"
+        # 音が聴こえている静かな終端拍（energy >= 0.20）を探し、その直前 3.5 拍を両手収束ロングリボンで美しく締める
+        fade_aud_end = last_active_beat
+        for bf in reversed(beat_features):
+            b = float(bf["beat"])
+            if b > safe_max_beat:
+                continue
+            if float(bf.get("energy", 0.0)) >= 0.20 and not bool(bf.get("is_musical_rest", False)):
+                fade_aud_end = b
+                break
+        f_end = round(min(safe_max_beat, fade_aud_end - 0.5) * 2.0) / 2.0
+        raw_start = max(fade_start_beat + 2.0, f_end - 3.5)
+        # 音楽的に自然な 2 拍（できれば 4 拍小節頭）へスナップ
+        f_start = round(raw_start / 2.0) * 2.0
+        if f_end - f_start < 2.0:
+            f_start = max(16.0, round((f_end - 3.0) * 2.0) / 2.0)
+        if f_end - f_start > 4.0:
+            f_start = round((f_end - 3.5) * 2.0) / 2.0
+
+    return {
+        "type": ending_type,
+        "fade_start_beat": round(fade_start_beat, 2),
+        "final_hit_beat": round(final_band_beat, 2),
+        "finish_start_beat": round(f_start, 2),
+        "finish_end_beat": round(f_end, 2),
+        "last_active_beat": round(last_active_beat, 2),
+        "tail_peak_energy": round(tail_peak_e, 3),
+        "sustain_tail_beats": round(sustain_tail_beats, 2),
+    }
 
 
 def main() -> int:
@@ -1204,11 +1489,15 @@ def main() -> int:
         "bpm_method": result["bpm_method"],
         "librosa_bpm": result["librosa_bpm"],
         "offset_ms": result["offset_ms"],
+        "offset_refinement_ms": result.get("offset_refinement_ms", 0.0),
+        "attack_phase_iqr_ms": result.get("attack_phase_iqr_ms", 0.0),
         "first_sound_sec": result["first_sound_sec"],
         "last_sound_sec": result["last_sound_sec"],
         "grid_hit_pct": result["grid_hit_pct"],
         "mood_profile": result["mood_profile"],
+        "ending_profile": result.get("ending_profile", {}),
         "stem_analysis": result.get("stem_analysis", {}),
+        "vocal_summary": result.get("vocal_summary", {}),
         "arrangement_summary": result.get("arrangement_summary", {}),
         "beat_features_count": len(result["beat_features"]),
         "section_count": len(result["sections"]),

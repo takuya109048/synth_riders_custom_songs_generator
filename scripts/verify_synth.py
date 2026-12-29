@@ -27,13 +27,50 @@ def detect_sound_bounds(y: np.ndarray, sr: int, threshold_rms: float = 0.008) ->
     return float(times[nz[0]]), float(times[nz[-1]])
 
 
+def detect_physical_attacks(y: np.ndarray, sr: int) -> np.ndarray:
+    """高時間分解能（hop=128 検出 + hop=64 ≈ 2.9ms RMS 25% 立ち上がり）で
+    同梱 OGG 波形から真の物理アタック時刻列（秒）を抽出する (v18)。
+    """
+    hop_det = 128
+    hop_rms = 64
+    oenv = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_det)
+    pks = librosa.onset.onset_detect(onset_envelope=oenv, sr=sr, hop_length=hop_det, backtrack=False)
+    if len(pks) == 0:
+        return np.array([], dtype=np.float64)
+    rms_hi = librosa.feature.rms(y=y, frame_length=256, hop_length=hop_rms)[0]
+    rms_ref = max(float(np.percentile(rms_hi, 95)), 1e-5)
+    vals = oenv[pks]
+    thr = float(np.percentile(vals, 45))
+    out: list[float] = []
+    for pk in pks:
+        if float(oenv[pk]) < thr:
+            continue
+        c64 = int(pk) * 2
+        lo = max(0, c64 - 16)
+        hi = min(len(rms_hi), c64 + 6)
+        seg = rms_hi[lo:hi]
+        if len(seg) < 4:
+            continue
+        pk_r = int(np.argmax(seg))
+        v_pk = float(seg[pk_r])
+        if v_pk < rms_ref * 0.10:
+            continue
+        v_min = float(np.min(seg[: pk_r + 1]))
+        lvl50 = v_min + 0.50 * (v_pk - v_min)
+        ar = pk_r
+        while ar > 0 and float(seg[ar - 1]) >= lvl50:
+            ar -= 1
+        out.append((lo + ar) * hop_rms / float(sr))
+    return np.sort(np.asarray(out, dtype=np.float64))
+
+
 def verify_synth_strict(
     synth_path: Path,
     *,
     max_leading_silence_sec: float = 2.5,
     max_trailing_silence_sec: float = 4.5,
     max_first_note_diff_sec: float = 0.15,
-    max_drift_median_ms: float = 25.0,
+    max_drift_median_ms: float = 18.0,
     require_zero_offset_meta: bool = True,
 ) -> dict[str, Any]:
     """同梱OGG実波形と全ノーツ・壁・ブックマークの整合性を7観点で入念に検査する。"""
@@ -92,12 +129,9 @@ def verify_synth_strict(
                 f"末尾無音がやや長めです: {trailing_silence_s:.3f}s (目安 {max_trailing_silence_sec:.3f}s)"
             )
 
-    # 4. 実波形からオンセット検出
-    onset_env = librosa.onset.onset_strength(y=y_full, sr=sr_full, hop_length=512)
-    on_frames = librosa.onset.onset_detect(onset_envelope=onset_env, sr=sr_full, hop_length=512)
-    on_times = librosa.frames_to_time(on_frames, sr=sr_full, hop_length=512)
-    on_str = onset_env[on_frames] if len(on_frames) else np.array([])
-    strong_onsets = on_times[on_str >= np.percentile(on_str, 50)] if len(on_str) else np.array([])
+    # 4. 実波形から高分解能・物理アタック立ち上がり (v18: hop=128 + RMS25%@hop=64) を検出
+    #    ※旧 hop=512 backtrack=False の「遅れ同士の自己比較」を完全廃止！
+    strong_onsets = detect_physical_attacks(y_full, sr_full)
 
     diff_reports: dict[str, Any] = {}
     for diff_name, dc in loaded.difficulties.items():
@@ -170,16 +204,29 @@ def verify_synth_strict(
         last_note_s = note_heads[-1] if note_heads else -1.0
         first_note_diff = abs(first_note_s - first_sound_s) if (first_note_s >= 0 and first_sound_s >= 0) else -1.0
 
-        # 5b. 厳密な音楽グリッド(1/8拍=32分音符)一致チェック（連打スタック32分まで許可、非音楽的浮動小数分割を永久禁止）
+        # 5b. 厳密な音楽グリッド＆整数 Track キー一致チェック (v20: 140+ BPM は 16分グリッド厳守・32分/小数キー 0件！)
         off_grid_count = 0
+        non_int_keys = sum(1 for k in track.keys() if not str(k).isdigit())
+        if require_zero_offset_meta and non_int_keys > 0:
+            errors.append(
+                f"[{diff_name}] beatmap.meta.bin の Track キーに非整数キーが {non_int_keys} 件あります（整数拍リードイン必須）"
+            )
         if first_note_s >= 0:
             for nt in note_heads:
                 rel_beat = (nt - first_note_s) / spb
-                if abs(rel_beat * 8.0 - round(rel_beat * 8.0)) > 0.03:
-                    off_grid_count += 1
+                if bpm >= 140.0:
+                    err_4 = abs(rel_beat * 4.0 - round(rel_beat * 4.0))
+                    if err_4 > 0.025:
+                        off_grid_count += 1
+                else:
+                    err_8 = abs(rel_beat * 8.0 - round(rel_beat * 8.0))
+                    err_6 = abs(rel_beat * 6.0 - round(rel_beat * 6.0))
+                    if min(err_8, err_6) > 0.035:
+                        off_grid_count += 1
             if off_grid_count > 0:
+                grid_label = "16分グリッド(1/4拍)" if bpm >= 140.0 else "音楽グリッド(1/8拍・1/6拍3連)"
                 errors.append(
-                    f"[{diff_name}] 1/8拍(32分)グリッドから外れた非音楽的タイミングのノートが "
+                    f"[{diff_name}] {grid_label}から外れた非音楽的タイミングのノートが "
                     f"{off_grid_count}/{len(note_heads)} 件あります（音ズレ原因）"
                 )
 
@@ -201,10 +248,18 @@ def verify_synth_strict(
                 f"{first_note_diff:.3f}s > {max_first_note_diff_sec:.3f}s"
             )
 
-        # 7. 区間別ドリフト検査（同梱OGG実オンセット vs 先頭ノート基準BPMグリッド）
+        # 7. 区間別ドリフト検査（同梱OGG高分解能物理アタック立ち上がり vs 先頭ノート基準BPMグリッド）
+        #    ※signed = grid_time - sound_time (+ms = ノーツが遅れ, -ms = ノーツが早い)
         drift_segments: list[dict[str, Any]] = []
+        global_attack_bias_ms = 0.0
         if first_note_s >= 0 and len(strong_onsets) >= 20:
             usable_dur = max(10.0, last_sound_s - first_sound_s)
+            all_phase = -((((strong_onsets - first_note_s + spb / 4.0) % (spb / 2.0)) - spb / 4.0) * 1000.0)
+            global_attack_bias_ms = round(float(np.median(all_phase)), 1)
+            if abs(global_attack_bias_ms) > 15.0:
+                errors.append(
+                    f"[{diff_name}] 同梱OGG物理アタックに対する全体タイミングバイアスが過大: {global_attack_bias_ms:+.1f}ms (> ±15.0ms)"
+                )
             n_seg = 4
             for i in range(n_seg):
                 t0 = first_sound_s + usable_dur * (i / n_seg)
@@ -212,20 +267,22 @@ def verify_synth_strict(
                 seg_onsets = strong_onsets[(strong_onsets >= t0) & (strong_onsets < t1)]
                 if len(seg_onsets) < 8:
                     continue
-                phase = ((seg_onsets - first_note_s + spb / 4.0) % (spb / 2.0)) - spb / 4.0
+                phase = -((((seg_onsets - first_note_s + spb / 4.0) % (spb / 2.0)) - spb / 4.0))
                 med_ms = float(np.median(phase)) * 1000.0
+                hit_25 = float(np.mean(np.abs(phase) < 0.025)) * 100.0
                 hit_40 = float(np.mean(np.abs(phase) < 0.040)) * 100.0
                 drift_segments.append(
                     {
                         "range_sec": [round(t0, 1), round(t1, 1)],
                         "onsets": int(len(seg_onsets)),
                         "median_signed_err_ms": round(med_ms, 1),
+                        "within_25ms_pct": round(hit_25, 1),
                         "within_40ms_pct": round(hit_40, 1),
                     }
                 )
                 if abs(med_ms) > max_drift_median_ms:
                     errors.append(
-                        f"[{diff_name}] 区間 {t0:.1f}-{t1:.1f}s のテンポ/位相ドリフトが過大: {med_ms:+.1f}ms"
+                        f"[{diff_name}] 区間 {t0:.1f}-{t1:.1f}s の物理アタック位相ドリフトが過大: {med_ms:+.1f}ms (> ±{max_drift_median_ms:.0f}ms)"
                     )
 
         # 高速大ジャンプ検査
@@ -246,10 +303,12 @@ def verify_synth_strict(
             "first_note_sec": round(first_note_s, 3),
             "last_note_sec": round(last_note_s, 3),
             "first_note_vs_sound_diff_ms": round(first_note_diff * 1000.0, 1),
+            "non_int_track_keys": non_int_keys,
             "off_16th_grid_notes": off_grid_count,
             "max_key_pos_diff_ms": round(max_key_pos_diff * 1000.0, 2),
             "max_wall_key_pos_diff_ms": round(max_wall_key_pos_diff * 1000.0, 2),
             "fast_moves": fast_moves,
+            "global_attack_bias_ms": global_attack_bias_ms,
             "drift_segments": drift_segments,
         }
 
